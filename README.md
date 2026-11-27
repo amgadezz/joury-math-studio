@@ -28,3 +28,9 @@ Open her app URL in Chrome, then **⋮ → Add to Home screen**. It opens full-s
 
 ## Files
 `index.html` (student app) · `monitor.html` (parent) · `app-data.js` (curriculum, generators, diagrams) · `db.js` (sync) · `config.js` (keys) · `supabase.sql` (schema) · `SPEC.md` (design spec)
+
+## Rewards & wishlist
+Run `supabase-rewards.sql` once in the SQL Editor, the same way as `supabase.sql`. It creates four starter milestones (Bronze 500 pts/50 EGP, Silver 1000/100, Gold 2500/300, Diamond 5000/700), which you can change on the monitor.
+- Joury earns points as she practises (10 for right first time, 5 with a hint or 2nd try).
+- In 🎁 My Wishlist she picks a milestone and adds a wish: a name, an optional link and a price. **The price cannot exceed that milestone's EGP value.** The app checks this, and the database rejects it too.
+- When she has enough points she taps **Claim**. You'll see it on the monitor, where you can Approve, Reject (her points come back) or Mark delivered.

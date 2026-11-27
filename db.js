@@ -28,6 +28,20 @@
     async logAttempt(row) { save([...load(), { student: cfg.STUDENT || 'joury', ...row }]); return flush(); },
     flush,
     async getControl() { if (!client) return null; const { data } = await client.from('control').select('*').eq('id', 1).maybeSingle(); return data; },
+    async getRewards() {
+      if (!client) return null;
+      const [m, w, p] = await Promise.all([
+        client.from('milestones').select('*').eq('active', true).order('points'),
+        client.from('wishlist').select('*').order('created_at', { ascending: false }),
+        client.rpc('student_points'),
+      ]);
+      if (m.error || w.error) return null;
+      const pendingXp = load().reduce((s, r) => s + (r.xp || 0), 0);
+      return { milestones: m.data, wishes: w.data, earned: p.error ? null : Number(p.data) + pendingXp };
+    },
+    async addWish(row) { const { error } = await client.from('wishlist').insert(row); return error; },
+    async setWishStatus(id, status) { const { error } = await client.from('wishlist').update({ status }).eq('id', id); return error; },
+    async removeWish(id) { const { error } = await client.from('wishlist').delete().eq('id', id); return error; },
     async getCustomQuestions() { if (!client) return []; const { data } = await client.from('custom_questions').select('*').eq('active', true); return data || []; },
   };
   window.addEventListener('online', flush);

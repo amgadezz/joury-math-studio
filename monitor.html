@@ -34,7 +34,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const ch = id => D.CHAPTERS.find(c => c.id === id) || { num: '?', title: id, icon: '❔', lessons: [] };
 const pct = (c, a) => a ? Math.round(100 * c / a) : 0;
 const dkey = t => new Date(t).toLocaleDateString('en-CA');
-let rows = [], control = null, customQs = [], live = false;
+let rows = [], control = null, customQs = [], live = false, milestones = [], wishes = [];
 
 // ---------- auth ----------
 async function boot() {
@@ -58,10 +58,13 @@ async function loadAll(quiet) {
   rows = all;
   control = await DB.getControl();
   const { data: cq } = await sb.from('custom_questions').select('*').order('created_at', { ascending: false }); customQs = cq || [];
+  const [ms, ws] = await Promise.all([sb.from('milestones').select('*').order('points'), sb.from('wishlist').select('*').order('created_at', { ascending: false })]);
+  milestones = ms.data || []; wishes = ws.data || [];
   if (quiet) renderDash();
 }
 function subscribe() {
   sb.channel('attempts-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'attempts' }, p => { rows.unshift(p.new); renderDash(p.new.id); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'wishlist' }, async () => { const { data } = await sb.from('wishlist').select('*').order('created_at', { ascending: false }); wishes = data || []; renderDash(); })
     .subscribe(s => { live = s === 'SUBSCRIBED'; const el = $('#live'); if (el) el.outerHTML = liveBadge(); });
 }
 const liveBadge = () => `<span id="live" class="flex items-center gap-2 text-sm font-semibold ${live ? 'text-emerald-600' : 'text-slate-400'}">${live ? '<span class="live-dot"></span>LIVE' : DB.configured ? '○ connecting…' : '💾 Local demo mode'}</span>`;
@@ -69,6 +72,8 @@ const liveBadge = () => `<span id="live" class="flex items-center gap-2 text-sm 
 // ---------- analytics ----------
 function analytics() {
   const total = rows.length, ok = rows.filter(r => r.is_correct).length, first = rows.filter(r => r.first_try).length;
+  const hintRows = rows.filter(r => r.hint_used), hintOk = hintRows.filter(r => r.is_correct).length;
+  const wrong = rows.filter(r => !r.is_correct && !r.hint_used).length, second = rows.filter(r => r.is_correct && !r.first_try && !r.hint_used).length;
   const days = [...new Set(rows.map(r => dkey(r.created_at)))].sort().reverse();
   let streak = 0; for (let i = 0; ; i++) { const k = dkey(Date.now() - i * 864e5); if (days.includes(k)) streak++; else if (i > 0) break; if (i > 400) break; }
   const td = dkey(Date.now()), todayRows = rows.filter(r => dkey(r.created_at) === td);
@@ -78,7 +83,7 @@ function analytics() {
   const weak = [];
   Object.entries(by).forEach(([cid, c]) => Object.entries(c.lessons).forEach(([li, l]) => { if (l.a >= 5 && pct(l.c, l.a) < 70) weak.push({ cid, li: +li, p: pct(l.c, l.a), a: l.a }); }));
   weak.sort((a, b) => a.p - b.p);
-  return { total, ok, first, streak, last: rows[0]?.created_at, todayN: todayRows.length, todayAcc: pct(todayRows.filter(r => r.first_try).length, todayRows.length), mins, by, weak };
+  return { total, ok, first, hintN: hintRows.length, hintOk, wrong, second, streak, last: rows[0]?.created_at, todayN: todayRows.length, todayAcc: pct(todayRows.filter(r => r.first_try).length, todayRows.length), mins, by, weak };
 }
 function ago(t) { if (!t) return '—'; const s = (Date.now() - new Date(t)) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago'; }
 
@@ -134,15 +139,17 @@ function renderDash(newId) {
   const html = `<header class="flex flex-wrap items-center justify-between gap-3 mb-4"><div><h1 class="text-2xl font-extrabold">📊 Joury's Math Monitor</h1><div class="text-sm text-slate-500">Last active ${ago(A.last)}</div></div>
     <div class="flex items-center gap-3">${liveBadge()}<button id="refresh" class="btn bg-white border text-sm">↻ Refresh</button><button id="csv" class="btn bg-white border text-sm">⬇ CSV</button>${DB.configured ? '<button id="out" class="btn bg-white border text-sm">Sign out</button>' : ''}</div></header>
   ${!DB.configured ? '<div class="card p-4 mb-4 bg-amber-50 border border-amber-200 text-sm"><b>Local demo mode.</b> This shows answers from this browser only. Connect Supabase in <code>config.js</code> to monitor Joury\'s phone remotely (see README).</div>' : ''}
-  <section class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
-    ${kpi('Today', A.todayN, `${A.mins} min · ${A.todayAcc}% first try`, 'text-indigo-600')}${kpi('Total solved', A.total, `${A.ok} correct in the end`)}${kpi('First-try accuracy', pct(A.first, A.total) + '%', 'no hint, first attempt', pct(A.first, A.total) >= 70 ? 'text-emerald-600' : 'text-amber-600')}${kpi('Day streak', '🔥 ' + A.streak, 'days in a row')}${kpi('Mistakes', A.total - A.first, 'go to her review queue', 'text-rose-600')}
+  <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+    ${kpi('Today', A.todayN, `${A.mins} min · ${A.todayAcc}% first try`, 'text-indigo-600')}${kpi('Total solved', A.total, `${A.ok} correct in the end`)}${kpi('First-try accuracy', pct(A.first, A.total) + '%', 'no hint, first attempt', pct(A.first, A.total) >= 70 ? 'text-emerald-600' : 'text-amber-600')}${kpi('Day streak', '🔥 ' + A.streak, 'days in a row')}${kpi('Solved with hint', A.hintOk, `${A.hintN} used a hint · ${pct(A.hintN, A.total)}% of all`, 'text-amber-600')}${kpi('Mistakes', A.wrong + A.second, `${A.wrong} wrong · ${A.second} right on 2nd try`, 'text-rose-600')}
   </section>
+  ${wishes.filter(w => w.status === 'claimed').map(w => `<div class="card p-4 mb-3 border-l-4 border-pink-400 bg-pink-50 flex flex-wrap items-center gap-3"><span class="text-2xl">🎁</span><div class="flex-1"><b>Joury claimed a reward:</b> ${esc(w.title)} (${Number(w.price_egp)} EGP, ${esc(msTitle(w.milestone_id))})</div><a href="#rewards" class="btn bg-pink-500 text-white text-sm">Review</a></div>`).join('')}
   ${A.weak.length ? `<section class="card p-4 mb-4 border-l-4 border-rose-400"><h2 class="font-extrabold mb-2">⚠️ Needs attention</h2><div class="flex flex-wrap gap-2">${A.weak.slice(0, 8).map(w => `<span class="text-sm bg-rose-50 text-rose-800 px-3 py-1.5 rounded-lg"><b>Ch ${ch(w.cid).num}</b> ${esc(ch(w.cid).lessons[w.li] || '')} — ${w.p}% (${w.a} tries)</span>`).join('')}</div></section>` : ''}
   <section class="grid md:grid-cols-5 gap-4 mb-4"><div class="card p-5 md:col-span-2"><h2 class="font-extrabold mb-3">Last 14 days</h2>${chart14()}</div><div class="card p-5 md:col-span-3"><h2 class="font-extrabold mb-3">Mastery by chapter & lesson <span class="text-xs font-normal text-slate-500">(first-try %)</span></h2>${heatmap(A)}</div></section>
   <section class="card p-5 mb-4"><h2 class="font-extrabold mb-3">Live activity</h2>${logTable(newId)}</section>
+  <section id="rewards" class="mb-6">${rewardsPanel()}</section>
   <section id="ctrl" class="mb-10"><h2 class="font-extrabold text-lg mb-3">Remote control</h2>${controls()}</section>`;
   if (open) { // don't wipe a form being typed in: update everything except controls
-    const tmp = document.createElement('div'); tmp.innerHTML = html; tmp.querySelector('#ctrl').replaceWith($('#ctrl')); $('#root').replaceChildren(...tmp.childNodes);
+    const tmp = document.createElement('div'); tmp.innerHTML = html; tmp.querySelector('#ctrl').replaceWith($('#ctrl')); $('#root').replaceChildren(...tmp.childNodes); wireRewards();
   } else { $('#root').innerHTML = html; wireForms(); }
   wireTop();
 }
@@ -154,6 +161,7 @@ function wireTop() {
 function lessonOpts() { const c = ch($('#qCh').value); $('#qL').innerHTML = c.lessons.map((l, i) => `<option value="${i}">L${i + 1} ${esc(l)}</option>`).join(''); }
 function wireForms() {
   if (!DB.configured) return;
+  wireRewards();
   lessonOpts(); $('#qCh').onchange = lessonOpts;
   $('#qType').onchange = e => $('#optsBox').classList.toggle('hidden', e.target.value !== 'mcq');
   $('#focusF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); await save('control', { focus_chapter: f.get('ch') || null, focus_note: f.get('note') || null, updated_at: new Date().toISOString() }, 'Mission sent ✓'); };
@@ -169,6 +177,33 @@ function wireForms() {
     toast('Question pushed ✓'); await loadAll(); renderDash();
   };
   document.querySelectorAll('[data-toggle]').forEach(b => b.onclick = async () => { await sb.from('custom_questions').update({ active: b.dataset.active !== 'true' }).eq('id', b.dataset.toggle); await loadAll(); renderDash(); });
+}
+const msTitle = id => milestones.find(m => m.id === id)?.title || '?';
+function rewardsPanel() {
+  if (!DB.configured) return '';
+  const earned = rows.reduce((s, r) => s + (r.xp || 0), 0), spent = wishes.filter(w => ['claimed', 'approved', 'delivered'].includes(w.status)).reduce((s, w) => s + (milestones.find(m => m.id === w.milestone_id)?.points || 0), 0);
+  const badge = { wished: 'bg-slate-100 text-slate-600', claimed: 'bg-pink-100 text-pink-700', approved: 'bg-emerald-100 text-emerald-700', delivered: 'bg-indigo-100 text-indigo-700', rejected: 'bg-rose-100 text-rose-700' };
+  return `<h2 class="font-extrabold text-lg mb-3">🎁 Rewards</h2><div class="grid md:grid-cols-5 gap-4">
+  <div class="card p-5 md:col-span-2"><div class="flex justify-between text-sm mb-3"><span>Points earned <b>${earned}</b></span><span>Spent <b>${spent}</b></span><span>Balance <b class="text-pink-600">${earned - spent}</b></span></div>
+    <h3 class="font-extrabold mb-2">Milestones</h3><div class="flex flex-col gap-2 mb-4">${milestones.map(m => `<div class="flex items-center gap-2 text-sm ${m.active ? '' : 'opacity-40'}"><span class="flex-1"><b>${esc(m.title)}</b> · ${m.points} pts · max ${m.max_egp} EGP</span><button data-ms-toggle="${m.id}" data-active="${m.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${m.active ? 'Hide' : 'Show'}</button><button data-ms-del="${m.id}" class="text-xs font-bold text-rose-600 px-2 py-1">Delete</button></div>`).join('') || '<div class="text-sm text-slate-400">No milestones yet</div>'}</div>
+    <form id="msF" class="grid grid-cols-3 gap-2"><input name="title" class="inp col-span-3" required maxlength="40" placeholder="Name, e.g. 🥈 Silver"><input name="points" class="inp" required type="number" min="1" placeholder="Points"><input name="egp" class="inp" required type="number" min="1" placeholder="Max EGP"><button class="btn bg-pink-500 text-white">Add</button></form>
+    <div class="text-xs text-slate-500 mt-2">Joury can only add wishes priced at or below the milestone's EGP value (enforced by the database).</div></div>
+  <div class="card p-5 md:col-span-3"><h3 class="font-extrabold mb-2">Joury's wishlist</h3><div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-2">Wish</th><th class="pr-2">Price</th><th class="pr-2">Milestone</th><th class="pr-2">Status</th><th></th></tr></thead><tbody>
+    ${wishes.map(w => `<tr class="border-b border-slate-100"><td class="py-2 pr-2">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</td><td class="pr-2 whitespace-nowrap">${Number(w.price_egp)} EGP</td><td class="pr-2">${esc(msTitle(w.milestone_id))}</td><td class="pr-2"><span class="px-2 py-0.5 rounded text-xs font-bold ${badge[w.status]}">${w.status.toUpperCase()}</span></td>
+      <td class="whitespace-nowrap text-right">${w.status === 'claimed' ? `<button data-wish="${w.id}" data-to="approved" class="text-xs font-bold text-emerald-600 px-2 py-1">Approve</button><button data-wish="${w.id}" data-to="rejected" class="text-xs font-bold text-rose-600 px-2 py-1">Reject</button>` : w.status === 'approved' ? `<button data-wish="${w.id}" data-to="delivered" class="text-xs font-bold text-indigo-600 px-2 py-1">Mark delivered</button>` : w.status === 'rejected' ? `<button data-wish="${w.id}" data-to="wished" class="text-xs font-bold text-slate-500 px-2 py-1">Reopen</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">No wishes yet</td></tr>'}
+  </tbody></table></div><div class="text-xs text-slate-500 mt-2">Points are deducted when she claims. Rejecting returns her points.</div></div></div>`;
+}
+function wireRewards() {
+  const f = $('#msF'); if (!f) return;
+  f.onsubmit = async e => { e.preventDefault(); const d = new FormData(f); const { error } = await sb.from('milestones').insert({ title: d.get('title').trim(), points: +d.get('points'), max_egp: +d.get('egp') }); if (error) return alert(error.message); toast('Milestone added ✓'); await loadAll(); renderDash(); };
+  document.querySelectorAll('[data-ms-toggle]').forEach(b => b.onclick = async () => { await sb.from('milestones').update({ active: b.dataset.active !== 'true' }).eq('id', b.dataset.msToggle); await loadAll(); renderDash(); });
+  document.querySelectorAll('[data-ms-del]').forEach(b => b.onclick = async () => { if (!confirm('Delete this milestone and all wishes under it?')) return; await sb.from('milestones').delete().eq('id', b.dataset.msDel); await loadAll(); renderDash(); });
+  document.querySelectorAll('[data-wish]').forEach(b => b.onclick = async () => {
+    const patch = { status: b.dataset.to };
+    if (b.dataset.to === 'rejected') { const n = prompt('Optional note for Joury (e.g. "Let\'s pick something else")'); if (n === null) return; patch.parent_note = n || null; }
+    if (b.dataset.to === 'approved') patch.parent_note = 'Well done! 🎉';
+    const { error } = await sb.from('wishlist').update(patch).eq('id', b.dataset.wish); if (error) return alert(error.message); toast('Updated ✓'); await loadAll(); renderDash();
+  });
 }
 function pvCfg(n) { const tmp = { ...D }; const q = { type: 'placevalue' }; const s = String(n).replace(/,/g, ''); const [i, d = ''] = s.split('.'); const INT = ['O', 'T', 'H', 'Th', 'TTh', 'HTh', 'M', 'TM', 'HM', 'B', 'TB', 'HB'], DEC = ['t', 'h', 'th'];
   const cols = INT.slice(0, i.length).reverse().concat(d ? ['•'] : [], DEC.slice(0, d.length)); return { cols, rows: [i.split('').concat(d ? ['•'] : [], d.split(''))] }; }
