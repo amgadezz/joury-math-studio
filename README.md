@@ -77,3 +77,11 @@ Each review card shows which AI made the question.
 - **Parents** are notified by a chat message from Joury, a live alert on the monitor, a pink card on **📊 Overview**, and a count on the **📷 Problems** tab. Check the AI's answer, edit it, then **✓ Approve: show Joury**, or **💬 I'll explain myself** with a note. **🔄 Ask AI again** re-solves the problem, and **🔁 More practice like this** makes similar practice questions, which go to the review list.
 - **Joury cannot see an answer until a parent approves it.** Answers are stored in `problem_solutions`, and her account can only read approved rows.
 - Counted and grouped by chapter and level on both pages.
+
+## Gamification (student app)
+- **⭐ Lifetime XP → Levels 1–10** (Number Explorer → Grand Math Master), shown in the header with a level badge and an XP bar. The level **never drops**: XP counts everything ever earned.
+- **💎 Star Coins** = XP minus points spent on claimed wishes. This is the wishlist balance.
+- **Level-up celebration** with free unlocks: 🍭 Candy Cloud theme (Lv 5), 🌈 rainbow avatar ring (Lv 8), 👑 Royal Gold theme (Lv 10).
+- **Home:** special mission, "Continue your adventure" (the lesson closest to mastery), daily bonus chests (10/20/30 questions → +10/+20/+30), daily mini-quests (5 in a row, fix 2 mistakes, finish 2 rounds → +10/+15), and a 📌 pinned dream goal.
+- Chest, quest and mission bonuses are saved as `mode = 'bonus'`/`'mission'` rows, so the server-side points total, the wishlist and the monitor stay in sync. They're excluded from accuracy stats.
+- **Wishlist:** treasure bank card, tabs 🎯 Saving / 🏆 Won shelf / ✨ Free unlocks, 📌 pin a dream goal, category icons, a live "which reward does this price fit" preview, and a piggy-bank check before claiming.

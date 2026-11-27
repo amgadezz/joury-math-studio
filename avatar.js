@@ -132,6 +132,9 @@
     ocean: { name: 'Ocean', icon: '🐬', bg: 'linear-gradient(180deg,#E0F2FE 0%,#F0F9FF 360px)', p: { 50: '#F0F9FF', 100: '#E0F2FE', 200: '#BAE6FD', 300: '#7DD3FC', 400: '#38BDF8', 500: '#0EA5E9', 600: '#0284C7', 700: '#0369A1', 800: '#075985' } },
     forest: { name: 'Forest', icon: '🌿', bg: 'linear-gradient(180deg,#DCFCE7 0%,#F0FDF4 360px)', p: { 50: '#F0FDF4', 100: '#DCFCE7', 200: '#BBF7D0', 300: '#86EFAC', 400: '#4ADE80', 500: '#22C55E', 600: '#16A34A', 700: '#15803D', 800: '#166534' } },
     sunset: { name: 'Sunset', icon: '🌅', bg: 'linear-gradient(180deg,#FFEDD5 0%,#FFF7ED 360px)', p: { 50: '#FFF7ED', 100: '#FFEDD5', 200: '#FED7AA', 300: '#FDBA74', 400: '#FB923C', 500: '#F97316', 600: '#EA580C', 700: '#C2410C', 800: '#9A3412' } },
+    // unlocked by player level (free rewards)
+    candy: { name: 'Candy Cloud', icon: '🍭', level: 5, bg: 'linear-gradient(180deg,#CCFBF1 0%,#FDF2F8 360px)', p: { 50: '#F0FDFA', 100: '#CCFBF1', 200: '#99F6E4', 300: '#5EEAD4', 400: '#2DD4BF', 500: '#14B8A6', 600: '#0D9488', 700: '#0F766E', 800: '#115E59' } },
+    royal: { name: 'Royal Gold', icon: '👑', level: 10, bg: 'linear-gradient(180deg,#FEF3C7 0%,#FFFBEB 360px)', p: { 50: '#FFFBEB', 100: '#FEF3C7', 200: '#FDE68A', 300: '#FCD34D', 400: '#FBBF24', 500: '#F59E0B', 600: '#D97706', 700: '#B45309', 800: '#92400E' } },
   };
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(' ');
   function applyTheme(key) {
@@ -144,9 +147,12 @@
   function tailwindColors() {
     const o = {}; [50, 100, 200, 300, 400, 500, 600, 700, 800].forEach((k) => (o[k] = `rgb(var(--p${k}) / <alpha-value>)`)); return { indigo: o };
   }
-  function themePicker(current) {
-    return `<div class="grid grid-cols-5 gap-2">${Object.entries(THEMES).map(([k, t]) => `<button type="button" data-theme="${k}" class="rounded-2xl p-2 flex flex-col items-center gap-1 ${current === k ? 'ring-4 ring-offset-2' : ''}" style="background:${t.bg};${current === k ? `--tw-ring-color:${t.p[500]}` : ''}">
-      <span class="text-2xl">${t.icon}</span><span class="w-full h-2 rounded-full" style="background:linear-gradient(90deg,${t.p[400]},${t.p[700]})"></span><span class="text-xs font-bold" style="color:${t.p[800]}">${t.name}</span></button>`).join('')}</div>`;
+  // level = the player's level; locked themes show a 🔒 and can't be picked
+  function themePicker(current, level = 99) {
+    return `<div class="grid grid-cols-4 sm:grid-cols-7 gap-2">${Object.entries(THEMES).map(([k, t]) => { const locked = (t.level || 0) > level;
+      return `<button type="button" ${locked ? `data-themelocked="${t.level}"` : `data-theme="${k}"`} class="relative rounded-2xl p-2 flex flex-col items-center gap-1 ${current === k ? 'ring-4 ring-offset-2' : ''} ${locked ? 'opacity-60 grayscale' : ''}" style="background:${t.bg};${current === k ? `--tw-ring-color:${t.p[500]}` : ''}">
+      <span class="text-2xl">${t.icon}</span><span class="w-full h-2 rounded-full" style="background:linear-gradient(90deg,${t.p[400]},${t.p[700]})"></span><span class="text-[11px] font-bold leading-tight text-center" style="color:${t.p[800]}">${t.name}</span>
+      ${locked ? `<span class="absolute -top-2 -right-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-slate-800 text-amber-300">🔒 Lv ${t.level}</span>` : ''}</button>`; }).join('')}</div>`;
   }
 
   const last = {};   // remembers the last avatar made in each mode while switching tabs

@@ -13,15 +13,15 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="avatar.js?v=202611272147"></script>
+<script src="avatar.js?v=202611272239"></script>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611272147"></script>
-<script src="app-data.js?v=202611272147"></script>
-<script src="app-data-phase2.js?v=202611272147"></script>
-<script src="db.js?v=202611272147"></script>
-<script src="messages.js?v=202611272147"></script>
+<script src="config.js?v=202611272239"></script>
+<script src="app-data.js?v=202611272239"></script>
+<script src="app-data-phase2.js?v=202611272239"></script>
+<script src="db.js?v=202611272239"></script>
+<script src="messages.js?v=202611272239"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; min-height: 100vh; background-attachment: fixed !important; }
   .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
@@ -87,7 +87,7 @@ async function pullCloud() {
   } catch { setSync('offline'); }
 }
 let RWerr = false;
-async function loadRewards() { try { const r = await DB.getRewards(); if (r) { RW = r; RWerr = false; } else RWerr = true; } catch { RWerr = true; } if (view.name === 'rewards' || view.name === 'home') render(); }
+async function loadRewards() { try { const r = await DB.getRewards(); if (r) { RW = r; RWerr = false; checkLevelUp(); } else RWerr = true; } catch { RWerr = true; } if (view.name === 'rewards' || view.name === 'home') render(); }
 const SPENT = ['claimed', 'approved', 'delivered'];
 function points() {
   const earned = RW && RW.earned != null ? Math.max(RW.earned, 0) : S.xp;
@@ -107,7 +107,8 @@ function record(q, userAns, ok, firstTry, mode) {
   ch.a++; l.a++; if (firstTry) { ch.c++; l.c++; }
   S.total++; if (ok) S.correct++;
   S.streak = firstTry ? S.streak + 1 : 0; S.best = Math.max(S.best, S.streak);
-  const xp = ok ? 5 : 0; S.xp += xp;
+  const xp = ok ? 5 : 0; S.xp += xp; if (RW && RW.earned != null) RW.earned += xp;
+  { const d = dayState(); d.run = firstTry ? d.run + 1 : 0; d.best = Math.max(d.best, d.run); if (mode === 'mistakes' && firstTry) d.fixed++; }
   const t = today();
   if (S.daily.date !== t) S.daily = { date: t, count: 0 };
   S.daily.count++;
@@ -123,6 +124,7 @@ function record(q, userAns, ok, firstTry, mode) {
   S.log.push(row); if (S.log.length > 3000) S.log = S.log.slice(-3000);
   persist();
   if (DB.configured) DB.logAttempt(row).then(r => setSync(r.ok ? 'ok' : 'offline'));
+  checkLevelUp();
   return xp;
 }
 const strip = q => ({ id: q.id, chapter: q.chapter, lesson: q.lesson, type: q.type, prompt: q.prompt, answer: q.answer, options: q.options, accept: q.accept, steps: q.steps, visual: q.visual });
@@ -152,12 +154,69 @@ function startQuiz(mode, list, title, chapterId) {
 }
 
 // ---------- UI pieces ----------
+// ---------- levels (from lifetime XP, which never drops) ----------
+const LEVELS = [
+  { lv: 1, xp: 0, title: 'Number Explorer', icon: '🌱' }, { lv: 2, xp: 100, title: 'Digit Detective', icon: '🔍' },
+  { lv: 3, xp: 220, title: 'Times-Table Scout', icon: '🧭' }, { lv: 4, xp: 360, title: 'Decimal Dasher', icon: '⚡' },
+  { lv: 5, xp: 520, title: 'Fraction Ranger', icon: '🏹', unlock: '🍭 Candy Cloud theme' }, { lv: 6, xp: 680, title: 'Ratio Captain', icon: '⛵' },
+  { lv: 7, xp: 850, title: 'Percent Hero', icon: '🦸‍♀️' }, { lv: 8, xp: 1000, title: 'Algebra Knight', icon: '⚔️', unlock: '🌈 Rainbow avatar ring' },
+  { lv: 9, xp: 1200, title: 'Geometry Wizard', icon: '🪄', unlock: '✨ Extra confetti' }, { lv: 10, xp: 1450, title: 'Grand Math Master', icon: '👑', unlock: '👑 Royal Gold theme' },
+];
+function lvl(xp) {
+  let cur = LEVELS[0], next = LEVELS[1];
+  LEVELS.forEach((L, i) => { if (xp >= L.xp) { cur = L; next = LEVELS[i + 1] || null; } });
+  const pct = next ? Math.min(100, Math.round(100 * (xp - cur.xp) / (next.xp - cur.xp))) : 100;
+  return { cur, next, pct, rem: next ? next.xp - xp : 0 };
+}
+const myLevel = () => lvl(points().earned).cur.lv;
+function checkLevelUp() {
+  const L = lvl(points().earned).cur;
+  if (S.lastLv == null) { S.lastLv = L.lv; persist(); return; }
+  if (L.lv > S.lastLv) { S.lastLv = L.lv; persist(); if (view.name === 'quiz') S.pendingLvUp = L.lv; else levelUpModal(L); }
+}
+function levelUpModal(L) {
+  celebrate(true); if (L.lv >= 9) setTimeout(() => celebrate(true), 500);
+  const box = document.createElement('div'); box.className = 'fixed inset-0 z-50 bg-slate-900/60 grid place-items-center p-4';
+  box.innerHTML = `<div class="card max-w-sm w-full p-6 text-center pop border-4 border-amber-300"><div class="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-extrabold uppercase tracking-wider">🎉 Level up!</div>
+    <div class="text-6xl my-3">${L.icon}</div><h2 class="text-2xl font-extrabold">Level ${L.lv}!</h2><p class="font-bold text-indigo-600">${L.title}</p>
+    <p class="text-xs text-slate-500 mt-2">Your level never goes down, even when you spend Star Coins on gifts.</p>
+    ${L.unlock ? `<div class="mt-4 p-3 rounded-2xl bg-gradient-to-r from-pink-50 to-amber-50 border border-amber-200"><div class="text-xs font-bold text-amber-800 uppercase">🎁 Free unlock</div><div class="font-extrabold mt-0.5">${L.unlock}</div></div>` : ''}
+    <button class="btn w-full mt-5 bg-amber-500 text-white text-base">Awesome! Keep going 🚀</button></div>`;
+  box.onclick = e => { if (e.target === box || e.target.closest('button')) box.remove(); };
+  document.body.appendChild(box);
+}
+
+// ---------- server-counted bonus XP (chests, quests): saved like an answer, so the wishlist & monitor stay in sync ----------
+function bonusXp(xp, label) {
+  S.xp += xp; if (RW && RW.earned != null) RW.earned += xp;
+  const row = { session_id: sessionId, mode: 'bonus', chapter: null, lesson: null, question: label, user_answer: '', correct_answer: '', is_correct: true, first_try: true, hint_used: false, tries: 0, time_ms: 0, xp, created_at: new Date().toISOString() };
+  S.log.push(row); persist(); if (DB.configured) DB.logAttempt(row).then(r => setSync(r.ok ? 'ok' : 'offline'));
+  checkLevelUp();
+}
+const dayState = () => { const t = today(); if (S.daily.date !== t) S.daily = { date: t, count: 0 }; const d = S.daily; d.chests = d.chests || {}; d.quests = d.quests || {}; d.best = d.best || 0; d.run = d.run || 0; d.fixed = d.fixed || 0; d.rounds = d.rounds || 0; return d; };
+const CHESTS = [{ goal: 10, icon: '🥉', label: 'Daily goal', bonus: 10 }, { goal: 20, icon: '🥈', label: 'Super round', bonus: 20 }, { goal: 30, icon: '🥇', label: 'Overdrive!', bonus: 30 }];
+const QUESTS = [
+  { id: 'streak', icon: '⚡', title: 'Hot streak: 5 right first try in a row', max: 5, reward: 15, cur: d => Math.min(5, d.best) },
+  { id: 'fix', icon: '🔧', title: 'Mistake buster: fix 2 mistakes', max: 2, reward: 10, cur: d => Math.min(2, d.fixed) },
+  { id: 'rounds', icon: '🏁', title: 'Finish 2 practice rounds', max: 2, reward: 15, cur: d => Math.min(2, d.rounds) },
+];
+
 function header() {
-  return `<header class="flex items-center justify-between py-4">
-    <button data-go="profile" class="flex items-center gap-3 text-left" aria-label="Profile">
-      ${Avatar.html(S.av, 52)}
-      <span><span class="block text-lg font-extrabold leading-tight">Hi ${esc(DB.me()?.name || 'Joury')}!</span><span class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</span></span>
-    </button>${syncPill()}</header>`;
+  const P = points(), L = lvl(P.earned), rainbow = L.cur.lv >= 8;
+  return `<header class="card p-4 mb-4 mt-3">
+    <div class="flex items-center justify-between gap-3">
+      <button data-go="profile" class="flex items-center gap-3 min-w-0 text-left" aria-label="Profile">
+        <span class="relative shrink-0"><span class="block rounded-full p-[3px]" style="background:${rainbow ? 'conic-gradient(#F59E0B,#EC4899,#6366F1,#10B981,#F59E0B)' : 'rgb(var(--p200))'}">${Avatar.html(S.av, 54)}</span>
+          <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-900 text-amber-300 text-[11px] font-extrabold whitespace-nowrap shadow">Lv. ${L.cur.lv}</span></span>
+        <span class="min-w-0"><span class="flex items-center gap-1.5 flex-wrap"><span class="text-lg font-extrabold leading-tight">Hi ${esc(DB.me()?.name || 'Joury')}!</span><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${L.cur.icon} ${L.cur.title}</span></span>
+          <span class="flex items-center gap-1.5 text-xs text-slate-500 mt-1 font-semibold flex-wrap"><span class="text-orange-600 font-bold">🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</span>${S.streak >= 3 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-extrabold">⚡ ${S.streak}x combo</span>` : ''}${syncPill()}</span></span>
+      </button>
+      ${DB.configured ? `<button data-go="rewards" class="shrink-0 text-right px-3 py-2 rounded-2xl bg-gradient-to-br from-pink-50 to-amber-50 border border-pink-200"><div class="font-extrabold text-pink-600">💎 ${P.balance}</div><div class="text-[11px] font-bold text-slate-500">Star Coins ›</div></button>` : ''}
+    </div>
+    <div class="mt-3.5 pt-3 border-t border-slate-100"><div class="flex justify-between items-center gap-2 text-xs mb-1"><span class="font-bold text-slate-700">⭐ ${P.earned} XP</span>
+      <span class="font-extrabold text-indigo-600 text-right">${L.next ? `${L.rem} XP to Level ${L.next.lv} ${L.next.icon}` : 'MAX LEVEL 👑'}</span></div>
+      <div class="h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500" style="width:${L.pct}%"></div></div></div>
+  </header>`;
 }
 function ring(n, goal) {
   const p = Math.min(1, n / goal), r = 34, c = 2 * Math.PI * r;
@@ -183,22 +242,45 @@ function checkMission() {
   S.log.push(row); persist(); if (DB.configured) DB.logAttempt(row).then(r => { setSync(r.ok ? 'ok' : 'offline'); loadRewards(); });
   return pts;
 }
+function nextLesson() {
+  let best = null;
+  unlocked().filter(playable).forEach(id => prog(id).lessons.forEach(L => {
+    if (!L.available || L.progress >= 100) return;
+    const score = L.a ? 1000 + L.progress : 0;
+    if (!best || score > best.score) best = { id, L, score };
+  }));
+  return best;
+}
 function homeView() {
-  const t1 = TERM1, ready = Math.round(t1.reduce((sum, id) => sum + prog(id).progress, 0) / t1.length);
-  const ctl = S.control, fc = ctl?.focus_chapter && chapter(ctl.focus_chapter), due = dueMistakes().length;
-  const later = D.CHAPTERS.filter(c => !TERM1.includes(c.id));
-  return `${header()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start">
-  ${fc ? `<button data-chapter="${fc.id}" class="md:col-span-2 w-full text-left card p-4 mb-4 border-2 border-amber-300 bg-amber-50 pop"><div class="flex items-center justify-between"><span class="text-xs font-bold text-amber-700 uppercase tracking-wide">🎯 Today's mission</span>${missionPts() ? `<span class="text-sm font-extrabold px-3 py-1 rounded-full ${missionDone() ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-white'}">${missionDone() ? '✓ +' + missionPts() + ' earned' : '+' + missionPts() + ' points'}</span>` : ''}</div><div class="text-lg font-extrabold mt-1">${fc.icon} ${esc(fc.title)}</div>${ctl.focus_note ? `<div class="text-slate-700 mt-1">"${esc(ctl.focus_note)}"</div>` : ''}<div class="mt-2 text-amber-700 font-bold">${missionDone() ? 'Mission complete! Practise more anytime →' : missionPts() ? `Finish one practice round to win ${missionPts()} points →` : 'Start mission →'}</div></button>` : ''}
-  <section class="card p-4 flex items-center gap-4 mb-4">${ring(S.daily.count, GOAL)}<div class="flex-1"><div class="font-extrabold">Daily goal</div><div class="text-sm text-slate-500">${S.daily.count >= GOAL ? 'Goal reached — amazing! 🎉' : `${GOAL - S.daily.count} more question${GOAL - S.daily.count === 1 ? '' : 's'} today`}</div>
-    <div class="mt-2 text-xs font-semibold text-slate-500">Term 1 readiness</div><div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500" style="width:${ready}%"></div></div><div class="text-xs text-slate-500 mt-0.5">${ready}%</div></div></section>
-  <div class="grid grid-cols-2 gap-3 mb-6">
-    <button data-act="mistakes" class="btn card px-3 py-3 text-left ${due ? 'border-2 border-rose-200' : ''}"><div class="text-2xl">🔧</div><div>Fix My Mistakes</div><div class="text-xs font-medium text-slate-500">${due ? due + ' ready to fix' : S.mistakes.length ? 'All caught up ✓' : 'Nothing yet'}</div></button>
-    <button data-act="mock" class="btn card px-3 py-3 text-left"><div class="text-2xl">📝</div><div>Mock Exam</div><div class="text-xs font-medium text-slate-500">15 or 25 questions</div></button>
-  </div>
-  ${helpCard()}
-  ${chatCard()}
-  ${rewardTeaser()}
-  <button data-go="chapters" class="w-full card p-4 flex items-center gap-3 text-left"><span class="text-3xl">📚</span><div class="flex-1"><div class="font-extrabold">Chapters</div><div class="text-sm text-slate-500">${TERM1.filter(id => prog(id).progress >= 100).length}/${TERM1.length} Term 1 chapters complete</div></div><span class="text-slate-300 text-xl">›</span></button></div>`;
+  const ctl = S.control, fc = ctl?.focus_chapter && chapter(ctl.focus_chapter), due = dueMistakes().length, d = dayState();
+  const ready = Math.round(TERM1.reduce((sum, id) => sum + prog(id).progress, 0) / TERM1.length), nx = nextLesson(), T = D.LESSON_TARGET;
+  const mission = fc ? `<button data-chapter="${fc.id}" class="w-full text-left card p-4 mb-4 border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50 pop">
+      <div class="flex items-center justify-between gap-2"><span class="text-xs font-extrabold text-amber-800 uppercase tracking-wide">🌟 Special mission</span>${missionPts() ? `<span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${missionDone() ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-900'}">${missionDone() ? '✓ +' + missionPts() + ' earned' : '+' + missionPts() + ' XP & 💎'}</span>` : ''}</div>
+      <div class="text-base font-extrabold mt-1.5">${fc.icon} Ch ${fc.num}: ${esc(fc.title)}</div>${ctl.focus_note ? `<div class="text-xs text-slate-600 mt-0.5 italic">"${esc(ctl.focus_note)}"</div>` : ''}
+      <div class="btn mt-3 grid place-items-center ${missionDone() ? 'bg-emerald-600' : 'bg-amber-500'} text-white text-sm">${missionDone() ? 'Mission complete! Play again →' : '▶ Start mission round (10 Qs)'}</div></button>` : '';
+  const adventure = nx ? (() => { const c = chapter(nx.id), L = nx.L, left = T - L.done;
+    return `<div class="card p-4 mb-4 border-l-4 border-indigo-500"><div class="flex items-center justify-between text-xs font-bold text-slate-500"><span>🗺️ CONTINUE YOUR ADVENTURE</span><span class="text-emerald-600 font-extrabold">${left} to master</span></div>
+      <div class="flex items-center gap-3 mt-2"><div class="w-12 h-12 rounded-2xl bg-indigo-50 grid place-items-center text-2xl shrink-0">${c.icon}</div><div class="flex-1 min-w-0">
+        <div class="font-extrabold text-sm truncate">Ch ${c.num} · L${L.i + 1}: ${esc(L.name)}</div><div class="text-xs text-slate-500 mt-0.5"><b>${L.done} / ${T}</b> first-try answers${L.a ? ` · only <b>${left} more</b> to master!` : ' · let\'s start!'}</div>
+        <div class="h-2 bg-slate-100 rounded-full overflow-hidden mt-1.5"><div class="h-full bg-indigo-500" style="width:${L.progress}%"></div></div></div></div>
+      <div class="flex gap-2 mt-3"><button data-practice="${nx.id}" data-lesson="${L.i}" class="btn flex-1 bg-indigo-600 text-white text-sm">▶ Keep going (+5 XP / right answer)</button><button data-go="chapters" class="btn px-3 bg-slate-100 text-slate-700 text-xs">All ›</button></div></div>`; })() : '';
+  const chests = `<section class="card p-4 mb-4"><div class="flex items-center justify-between mb-2"><div><div class="font-extrabold text-sm">🔥 Today's bonus chests</div>
+      <div class="text-xs text-slate-500">Solved today: <b>${d.count}</b>${d.count < 10 ? ` · ${10 - d.count} more for the Bronze chest!` : ' · keep going for Silver & Gold!'}</div></div><span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">${d.count}/30</span></div>
+    <div class="h-3 bg-slate-100 rounded-full overflow-hidden mb-3"><div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500" style="width:${Math.min(100, Math.round(100 * d.count / 30))}%"></div></div>
+    <div class="grid grid-cols-3 gap-2">${CHESTS.map(c => { const done = d.chests[c.goal], ready = d.count >= c.goal && !done;
+      return `<button data-chest="${c.goal}" class="p-2.5 rounded-2xl border text-center ${done ? 'bg-emerald-50 border-emerald-200' : ready ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-300 pop' : 'bg-slate-50 border-slate-200 opacity-75'}">
+        <div class="text-2xl">${done ? '✅' : ready ? '🎁' : c.icon}</div><div class="text-[11px] font-extrabold mt-0.5">${c.goal} Qs</div><div class="text-[10px] font-bold ${done ? 'text-emerald-700' : ready ? 'text-amber-800' : 'text-slate-500'}">${done ? 'Opened!' : ready ? `Tap: +${c.bonus} XP!` : `+${c.bonus} XP`}</div></button>`; }).join('')}</div></section>`;
+  const quests = `<section class="card p-4 mb-4"><div class="flex items-center justify-between mb-2.5"><div class="font-extrabold text-sm">⚡ Today's mini-quests</div><span class="text-[11px] font-semibold text-slate-400">New ones tomorrow</span></div>
+    <div class="space-y-2.5">${QUESTS.map(q => { const cur = q.cur(d), claimed = d.quests[q.id], can = cur >= q.max && !claimed;
+      return `<div class="p-2.5 rounded-2xl flex items-center gap-2.5 ${claimed ? 'bg-emerald-50/70' : can ? 'bg-amber-50 border border-amber-300' : 'bg-slate-50'}"><span class="text-2xl">${q.icon}</span>
+        <div class="flex-1 min-w-0"><div class="text-xs font-bold leading-snug ${claimed ? 'line-through text-slate-400' : ''}">${q.title}</div>
+        <div class="flex items-center gap-2 mt-1"><div class="flex-1 h-1.5 bg-white rounded-full overflow-hidden"><div class="h-full ${claimed || can ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${Math.round(100 * cur / q.max)}%"></div></div><span class="text-[11px] font-bold text-slate-500">${cur}/${q.max}</span></div></div>
+        ${claimed ? '<span class="text-xs font-extrabold text-emerald-600 px-2">✓ Done</span>' : can ? `<button data-quest="${q.id}" class="px-3 py-2 rounded-xl bg-emerald-500 text-white text-xs font-extrabold shadow-sm">Claim +${q.reward}</button>` : `<span class="text-xs font-extrabold text-amber-700 bg-amber-100 px-2 py-1 rounded-lg">+${q.reward} XP</span>`}</div>`; }).join('')}</div></section>`;
+  const tiles = `<div class="grid grid-cols-2 gap-3 mb-4">
+    <button data-act="mistakes" class="card p-3.5 text-left border-2 ${due ? 'border-rose-200' : 'border-transparent'}"><div class="flex items-center justify-between"><span class="text-2xl">🔧</span>${due ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">${due} ready</span>` : ''}</div><div class="font-extrabold text-sm mt-1.5">Fix My Mistakes</div><div class="text-xs text-slate-500 mt-0.5">${due ? 'Fixing counts for your quest!' : S.mistakes.length ? 'All caught up ✓' : 'Nothing to fix yet'}</div></button>
+    <button data-act="mock" class="card p-3.5 text-left border-2 border-transparent"><div class="flex items-center justify-between"><span class="text-2xl">🏰</span>${S.bestMock != null ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Best ${S.bestMock}%</span>` : ''}</div><div class="font-extrabold text-sm mt-1.5">Boss Mock Exam</div><div class="text-xs text-slate-500 mt-0.5">15 or 25 questions</div></button></div>`;
+  const chaptersBtn = `<button data-go="chapters" class="w-full card p-4 mb-4 flex items-center gap-3 text-left"><span class="text-3xl">📚</span><div class="flex-1"><div class="font-extrabold">Chapters</div><div class="text-sm text-slate-500">Term 1 readiness <b>${ready}%</b> · ${TERM1.filter(id => prog(id).progress >= 100).length}/${TERM1.length} complete</div></div><span class="text-slate-300 text-xl">›</span></button>`;
+  return `${header()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${mission}${adventure}${chests}</div><div>${quests}${tiles}${dreamGoal()}${helpCard()}${chatCard()}${chaptersBtn}</div></div>`;
 }
 
 let chTerm = 'now';
@@ -223,15 +305,20 @@ function navBar() {
       ${view.name === k ? '<span class="absolute top-0 inset-x-6 h-1 rounded-b-full bg-indigo-600 lg:hidden"></span>' : ''}</button>`).join('')}</div></nav>`;
 }
 
-function rewardTeaser() {
-  if (!DB.configured) return '';
-  const P = points(), wish = RW?.wishes.find(w => w.status === 'wished'), m = wish && RW.milestones.find(x => x.id === wish.milestone_id);
-  const next = m || RW?.milestones.find(x => x.points > P.balance);
-  const p = next ? Math.min(100, Math.round(100 * P.balance / next.points)) : 100;
-  return `<button data-go="rewards" class="w-full text-left card p-4 mb-6 border-2 border-pink-200 bg-gradient-to-r from-pink-50 to-amber-50">
-    <div class="flex items-center gap-3"><span class="text-3xl">🎁</span><div class="flex-1"><div class="font-extrabold">My Wishlist</div>
-    <div class="text-sm text-slate-600">${wish ? `Saving for: <b>${esc(wish.title)}</b>` : RW?.wishes.some(w => w.status === 'pending') ? 'Waiting for your parent to set a goal ⏳' : 'Add something you wish for!'}</div></div><div class="text-right"><div class="font-extrabold text-pink-600">⭐ ${P.balance}</div><div class="text-xs text-slate-500">points</div></div></div>
-    ${next ? `<div class="h-3 bg-white rounded-full overflow-hidden mt-3"><div class="h-full bg-gradient-to-r from-pink-400 to-amber-400" style="width:${p}%"></div></div><div class="text-xs text-slate-500 mt-1">${P.balance >= next.points ? `🎉 You can claim ${esc(next.title)}!` : `${next.points - P.balance} more points to ${esc(next.title)}`}</div>` : ''}</button>`;
+// ---------- 📌 dream goal (pinned wish) ----------
+const wishMs = w => RW?.milestones.find(m => m.id === w.milestone_id);
+const pinnedWish = () => { if (!RW) return null; const ok = w => w.status === 'wished' && wishMs(w); return RW.wishes.find(w => w.id === S.pinWish && ok(w)) || RW.wishes.find(ok) || null; };
+const estTier = price => RW?.milestones.slice().sort((a, b) => a.max_egp - b.max_egp).find(m => price <= m.max_egp) || null;
+function dreamGoal() {
+  if (!DB.configured || !RW) return '';
+  const P = points(), w = pinnedWish();
+  if (!w) return `<button data-go="rewards" class="w-full text-left card p-4 mb-4 border-2 border-pink-200 bg-gradient-to-r from-pink-50 to-amber-50"><div class="flex items-center gap-3"><span class="text-3xl">🎁</span><div class="flex-1"><div class="font-extrabold">My Wishlist</div><div class="text-sm text-slate-600">${RW.wishes.some(x => x.status === 'pending') ? 'Waiting for your parent to set a goal ⏳' : 'Add something you dream of!'}</div></div><div class="font-extrabold text-pink-600">💎 ${P.balance}</div></div></button>`;
+  const m = wishMs(w), pct = Math.min(100, Math.round(100 * P.balance / m.points)), gap = Math.max(0, m.points - P.balance);
+  return `<button data-go="rewards" class="w-full text-left card p-4 mb-4 border-2 border-pink-200 bg-gradient-to-r from-pink-50 to-amber-50">
+    <div class="flex items-center justify-between text-xs font-extrabold text-pink-700 uppercase tracking-wide mb-1"><span>📌 My dream goal</span><span>${pct}% saved</span></div>
+    <div class="font-extrabold text-base truncate">${esc(w.title)}</div><div class="text-xs text-slate-600">${P.balance} / ${m.points} 💎 · ${esc(m.title)}</div>
+    <div class="h-3 bg-white rounded-full overflow-hidden mt-2.5"><div class="h-full bg-gradient-to-r from-pink-500 to-amber-400" style="width:${pct}%"></div></div>
+    <div class="text-xs font-bold text-slate-700 mt-1.5">${gap ? `🎯 Only <b>${gap} 💎</b> left: about <b>${Math.ceil(gap / 5)} right answers</b>!` : '🎉 You have enough Star Coins to claim it now!'}</div></button>`;
 }
 
 const STATUS = { pending: ['Waiting for a goal ⏳', 'bg-amber-100 text-amber-700'], wished: ['Saving up', 'bg-slate-100 text-slate-600'], claimed: ['Waiting for parent ⏳', 'bg-amber-100 text-amber-700'], approved: ['Approved! 🎉', 'bg-emerald-100 text-emerald-700'], delivered: ['Received 🎁', 'bg-indigo-100 text-indigo-700'], rejected: ['Not this time', 'bg-rose-100 text-rose-700'] };
@@ -250,27 +337,71 @@ function wishRow(w, can) {
     ${w.status === 'wished' && can ? `<button data-claim="${w.id}" class="btn px-3 bg-emerald-500 text-white text-sm">Claim 🎁</button>` : ''}
     ${EDITABLE.includes(w.status) ? `<button data-editwish="${w.id}" class="px-3 py-3 text-lg" aria-label="Edit">✏️</button><button data-unwish="${w.id}" class="px-2 py-3 text-slate-400" aria-label="Remove">✕</button>` : ''}</div>`;
 }
+let wishTab = 'saving', wishCat = '🎁';
+const WCATS = [['🎁', 'Gift'], ['🎨', 'Art'], ['🍫', 'Treat'], ['📚', 'Book'], ['🎮', 'Game'], ['🎧', 'Tech'], ['👗', 'Style'], ['🎡', 'Outing']];
+const wishIcon = w => { const m = /^(\p{Extended_Pictographic}️?)\s*/u.exec(w.title || ''); return m ? m[1] : '🎁'; };
+const wishName = w => (w.title || '').replace(/^(\p{Extended_Pictographic}️?)\s*/u, '');
+function wishCard(w, P) {
+  if (editWish === w.id) return `<div class="card p-3">${wishRow(w, false)}</div>`;
+  const m = wishMs(w), pinned = pinnedWish()?.id === w.id, pct = m ? Math.min(100, Math.round(100 * P.balance / m.points)) : 0, can = w.status === 'wished' && m && P.balance >= m.points;
+  const est = !m ? estTier(Number(w.price_egp)) : null;
+  const chip = { pending: '⏳ Waiting for a goal', claimed: '⏳ Claimed: waiting for parent', approved: '🎉 Approved: on its way!', rejected: '😕 Not this time' }[w.status];
+  return `<div class="card p-4 flex flex-col justify-between border-2 ${pinned ? 'border-pink-400 ring-2 ring-pink-100' : can ? 'border-emerald-300' : w.status === 'pending' ? 'border-amber-200' : 'border-transparent'}"><div>
+    <div class="flex items-start justify-between gap-2"><div class="flex items-center gap-2.5 min-w-0"><span class="w-11 h-11 rounded-2xl bg-slate-50 grid place-items-center text-2xl shrink-0">${wishIcon(w)}</span>
+      <div class="min-w-0"><div class="font-extrabold text-sm leading-snug">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(wishName(w))} ↗</a>` : esc(wishName(w))}</div>
+      <div class="text-xs text-slate-500">${Number(w.price_egp)} EGP${m ? ` · <b>${esc(m.title)}</b> (${m.points} 💎)` : ''}</div></div></div>
+      ${w.status === 'wished' && m ? `<button data-pin="${w.id}" class="shrink-0 px-2 py-1 rounded-full text-[11px] font-extrabold ${pinned ? 'bg-pink-500 text-white' : 'bg-slate-100 text-slate-500'}">${pinned ? '📌 Pinned' : '📌 Pin'}</button>` : ''}</div>
+    ${chip ? `<div class="mt-3 p-2.5 rounded-xl text-xs ${w.status === 'rejected' ? 'bg-rose-50 text-rose-800' : w.status === 'approved' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}"><b>${chip}</b>${w.status === 'pending' && est ? `<br>💡 ${Number(w.price_egp)} EGP usually fits <b>${esc(est.title)}</b> (~${est.points} 💎)` : ''}${w.parent_note ? `<br>${esc(w.parent_note)}` : ''}</div>`
+      : m ? `<div class="h-2.5 bg-slate-100 rounded-full overflow-hidden mt-3"><div class="h-full ${can ? 'bg-emerald-500' : 'bg-gradient-to-r from-pink-400 to-amber-400'}" style="width:${pct}%"></div></div>
+      <div class="flex justify-between text-xs mt-1.5"><span class="font-bold ${can ? 'text-emerald-600' : 'text-slate-600'}">${can ? '✨ Enough Star Coins!' : `${m.points - P.balance} 💎 more (~${Math.ceil((m.points - P.balance) / 5)} right answers)`}</span><span class="text-slate-400 font-semibold">${pct}%</span></div>` : ''}</div>
+    <div class="flex gap-2 mt-3">${can ? `<button data-claim="${w.id}" class="btn flex-1 bg-emerald-500 text-white text-sm">🎁 Claim (${m.points} 💎)</button>` : ''}
+      ${EDITABLE.includes(w.status) ? `<button data-editwish="${w.id}" class="btn px-3 bg-slate-100 text-sm" aria-label="Edit">✏️</button><button data-unwish="${w.id}" class="btn px-3 bg-slate-100 text-slate-400 text-sm" aria-label="Remove">✕</button>` : ''}</div></div>`;
+}
+function claimModal(id) {
+  const w = RW?.wishes.find(x => x.id === id), m = w && wishMs(w); if (!m) return;
+  const P = points(), pin = pinnedWish(), pm = pin && wishMs(pin);
+  const before = pm ? Math.min(100, Math.round(100 * P.balance / pm.points)) : 0, after = pm ? Math.min(100, Math.round(100 * Math.max(0, P.balance - m.points) / pm.points)) : 0;
+  const box = document.createElement('div'); box.className = 'fixed inset-0 z-50 bg-slate-900/60 grid place-items-center p-4';
+  box.innerHTML = `<div class="card max-w-sm w-full p-5 pop"><div class="text-4xl text-center">${wishIcon(w)}</div><h3 class="text-lg font-extrabold text-center mt-2">Claim "${esc(wishName(w))}"?</h3>
+    <p class="text-xs text-slate-600 text-center mt-1">Costs <b>💎 ${m.points} Star Coins</b>. Your Level ${myLevel()} stays safe!</p>
+    ${pin && pin.id !== w.id ? `<div class="mt-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900"><div class="font-extrabold mb-1">💡 Piggy bank check</div>Your dream goal is <b>${esc(wishName(pin))}</b>. Claiming this moves it from <b>${before}% → ${after}%</b>.</div>` : ''}
+    <div class="flex gap-2 mt-5"><button data-go-claim class="btn flex-1 bg-emerald-600 text-white text-sm">Claim gift 🎁</button><button data-x class="btn flex-1 bg-slate-100 text-slate-700 text-sm">Keep saving 💪</button></div></div>`;
+  box.onclick = async e => {
+    if (e.target === box || e.target.closest('[data-x]')) return box.remove();
+    if (e.target.closest('[data-go-claim]')) { box.remove(); const err = await DB.setWishStatus(id, 'claimed'); if (err) toast('Could not claim — try again'); else { toast('🎁 Claimed! Waiting for your parent'); celebrate(true); } loadRewards(); }
+  };
+  document.body.appendChild(box);
+}
 function rewardsView() {
-  const back = `<div class="pt-4 pb-3 flex items-center justify-between"><h1 class="text-2xl font-extrabold">🎁 Wishlist</h1>${syncPill()}</div>`;
-  if (!DB.configured) return back + `<div class="card p-6 text-center text-slate-500">The wishlist needs the cloud connection.</div>`;
-  if (!RW) return back + `<div class="card p-6 text-center text-slate-500">${RWerr ? 'The wishlist is not ready yet — ask your parent to finish setting it up. 🛠️' : 'Loading your wishlist… (needs internet)'}</div>`;
-  const P = points(), ms = RW.milestones;
-  return back + `<div class="card p-5 mb-4 text-center bg-gradient-to-br from-pink-50 to-amber-50"><div class="text-5xl">🎁</div><h1 class="text-2xl font-extrabold mt-1">My Wishlist</h1>
-    <div class="text-4xl font-extrabold text-pink-600 mt-2">⭐ ${P.balance}</div><div class="text-sm text-slate-500">points to spend · ${P.earned} earned in total</div>
-    <div class="text-xs text-slate-500 mt-2">Earn 5 points for every question you get right.</div></div>
-  ${ms.length ? ms.map(m => { const ws = RW.wishes.filter(w => w.milestone_id === m.id), p = Math.min(100, Math.round(100 * P.balance / m.points)), can = P.balance >= m.points;
-    return `<section class="card p-4 mb-3 ${can ? 'ring-2 ring-emerald-400' : ''}"><div class="flex items-center justify-between"><div><div class="font-extrabold text-lg">${esc(m.title)}</div><div class="text-sm text-slate-500">${m.points} points · gift up to <b>${m.max_egp} EGP</b></div></div><span class="text-2xl">${can ? '✨' : '🔒'}</span></div>
-      <div class="h-3 bg-slate-100 rounded-full overflow-hidden mt-3"><div class="h-full ${can ? 'bg-emerald-500' : 'bg-gradient-to-r from-pink-400 to-amber-400'}" style="width:${p}%"></div></div><div class="text-xs text-slate-500 mt-1">${can ? 'You have enough points! 🎉' : `${m.points - P.balance} more points`}</div>
-      ${ws.map(w => wishRow(w, can)).join('')}</section>`; }).join('') : ''}
-  ${(() => { const pend = RW.wishes.filter(w => !w.milestone_id && w.status !== 'rejected'), rej = RW.wishes.filter(w => !w.milestone_id && w.status === 'rejected');
-    return pend.length || rej.length ? `<section class="card p-4 mb-3 border-2 border-amber-200"><div class="font-extrabold text-lg">⏳ Waiting for a goal</div><div class="text-sm text-slate-500">Your parent will choose how many points each wish needs.</div>
-      ${pend.concat(rej).map(w => wishRow(w, false)).join('')}</section>` : ''; })()}
-  ${`<section class="card p-5 mt-4"><h2 class="font-extrabold text-lg mb-3">✨ Add a wish</h2><form id="wishForm" class="flex flex-col gap-3">
-    <label class="text-sm font-semibold">What do you want?<input name="title" required maxlength="80" class="${inputCls}" style="min-height:52px" placeholder="e.g. Sketchbook"></label>
-    <label class="text-sm font-semibold">Link (optional)<input name="url" type="url" inputmode="url" class="${inputCls}" style="min-height:52px" placeholder="https://..."></label>
-    <label class="text-sm font-semibold">Price in EGP<input name="price" required inputmode="decimal" class="${inputCls}" style="min-height:52px" placeholder="e.g. 85"></label>
-    <div id="wishErr" class="text-sm font-semibold text-rose-600"></div>
-    <button class="btn bg-pink-500 text-white text-lg">Add to my wishlist 💖</button></form></section>`}`;
+  const head = `<div class="pt-4 pb-3 flex items-center justify-between"><h1 class="text-2xl font-extrabold">🎁 Wishlist</h1>${syncPill()}</div>`;
+  if (!DB.configured) return head + `<div class="card p-6 text-center text-slate-500">The wishlist needs the cloud connection.</div>`;
+  if (!RW) return head + `<div class="card p-6 text-center text-slate-500">${RWerr ? 'The wishlist is not ready yet — ask your parent to finish setting it up. 🛠️' : 'Loading your wishlist… (needs internet)'}</div>`;
+  const P = points(), L = lvl(P.earned), pin = pinnedWish(), pm = pin && wishMs(pin);
+  const saving = RW.wishes.filter(w => w.status !== 'delivered'), won = RW.wishes.filter(w => w.status === 'delivered');
+  const bank = `<div class="card p-5 mb-4 bg-gradient-to-br from-pink-50 via-white to-amber-50 border border-pink-200"><div class="flex flex-wrap items-center justify-between gap-3">
+      <div><div class="text-xs font-extrabold uppercase tracking-wide text-pink-600">🎁 My treasure bank</div><div class="text-3xl font-extrabold text-pink-600 mt-1">💎 ${P.balance} <span class="text-base text-slate-600 font-bold">Star Coins</span></div>
+      <div class="text-xs text-slate-500 mt-1">🛡️ Your <b>Level ${L.cur.lv} (${P.earned} XP)</b> never goes down when you spend coins!</div></div>
+      <div class="p-3 rounded-2xl bg-white border border-slate-200 text-xs space-y-1"><div class="font-extrabold text-slate-700">⚡ How to earn:</div><div class="text-slate-600">• Right answer: <b>+5 💎</b></div><div class="text-slate-600">• Chests & quests: <b>+10 to +30 💎</b></div><div class="text-slate-600">• Missions & gifts from Mom and Dad</div></div></div>
+    ${pm ? `<div class="mt-4 pt-4 border-t border-pink-100"><div class="flex items-center justify-between text-xs font-bold gap-2"><span class="text-pink-700 truncate">📌 ${esc(wishName(pin))} (${Number(pin.price_egp)} EGP)</span><span class="shrink-0">${P.balance} / ${pm.points} 💎</span></div>
+      <div class="h-3 bg-slate-100 rounded-full overflow-hidden mt-1.5"><div class="h-full bg-gradient-to-r from-pink-500 to-amber-400" style="width:${Math.min(100, Math.round(100 * P.balance / pm.points))}%"></div></div>
+      <div class="flex items-center justify-between mt-2 text-xs"><span class="font-semibold text-slate-600">${pm.points > P.balance ? `🎯 About <b>${Math.ceil((pm.points - P.balance) / 5)} right answers</b> left!` : '🎉 Ready to claim!'}</span><button data-go="home" class="font-extrabold text-indigo-600">Play to earn 💎 →</button></div></div>` : ''}</div>`;
+  const tabs = `<div class="grid grid-cols-3 gap-1 p-1 card mb-4">${[['saving', `🎯 Saving (${saving.length})`], ['won', `🏆 Won (${won.length})`], ['unlocks', '✨ Unlocks']].map(([k, l]) => `<button data-wishtab="${k}" class="py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold ${wishTab === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>`;
+  let body = '';
+  if (wishTab === 'saving') body = `<div class="grid sm:grid-cols-2 gap-3 mb-5">${saving.map(w => wishCard(w, P)).join('') || '<div class="sm:col-span-2 text-center text-slate-400 py-6">No wishes yet: add one below! 💖</div>'}</div>
+    <section class="card p-5"><h2 class="font-extrabold text-lg mb-1">✨ Add a wish</h2><p class="text-xs text-slate-500 mb-3">Pick an icon, then type the price to see which reward it fits.</p>
+      <div class="flex gap-1.5 overflow-x-auto pb-2 mb-2">${WCATS.map(([ic, lb]) => `<button type="button" data-wcat="${ic}" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border ${wishCat === ic ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-slate-200 bg-slate-50 text-slate-600'}">${ic} ${lb}</button>`).join('')}</div>
+      <form id="wishForm" class="flex flex-col gap-3">
+      <label class="text-sm font-semibold">What do you want?<input name="title" required maxlength="76" class="${inputCls}" style="min-height:52px" placeholder="e.g. Sketchbook"></label>
+      <label class="text-sm font-semibold">Link (optional)<input name="url" type="url" inputmode="url" class="${inputCls}" style="min-height:52px" placeholder="https://..."></label>
+      <label class="text-sm font-semibold">Price in EGP<input name="price" required inputmode="decimal" class="${inputCls}" style="min-height:52px" placeholder="e.g. 85"></label>
+      <div id="priceEst" class="text-xs font-semibold text-slate-500">Type a price to preview which reward it fits!</div>
+      <div id="wishErr" class="text-sm font-semibold text-rose-600"></div>
+      <button class="btn bg-pink-500 text-white text-lg">Add to my wishlist 💖</button></form></section>`;
+  if (wishTab === 'won') body = `<div class="card p-5"><div class="flex items-center gap-2 mb-3"><span class="text-2xl">🏆</span><div><h3 class="font-extrabold">My earned treasures</h3><p class="text-xs text-slate-500">Every gift you earned with your own hard work!</p></div></div>
+    <div class="grid sm:grid-cols-2 gap-3">${won.map(w => `<div class="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-indigo-50 border border-emerald-200"><div class="flex items-center gap-2.5"><span class="text-3xl">${wishIcon(w)}</span><div><div class="font-extrabold text-sm">${esc(wishName(w))}</div><div class="text-xs text-emerald-700 font-bold">🎁 Won ${new Date(w.updated_at || w.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}${wishMs(w) ? ' · ' + esc(wishMs(w).title) : ''}</div></div></div>${w.parent_note ? `<div class="mt-2.5 text-xs bg-white/80 rounded-xl p-2.5 text-slate-700 italic">"${esc(w.parent_note)}"${w.updated_by ? ' — ' + esc(w.updated_by) : ''}</div>` : ''}</div>`).join('') || '<div class="sm:col-span-2 text-center text-slate-400 py-6">Your first treasure will appear here 🌟</div>'}</div></div>`;
+  if (wishTab === 'unlocks') body = `<div class="card p-5"><div class="flex items-center justify-between mb-3 gap-2"><div><h3 class="font-extrabold">✨ Free level unlocks</h3><p class="text-xs text-slate-500">They unlock by themselves as your level rises: <b>0 Star Coins</b>!</p></div><span class="text-xs font-extrabold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 shrink-0">Lv. ${L.cur.lv}</span></div>
+    <div class="space-y-2.5">${LEVELS.filter(x => x.unlock || x.lv === 3).map(x => { const ok = L.cur.lv >= x.lv; return `<div class="p-3 rounded-2xl border flex items-center gap-3 ${ok ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200 opacity-75'}"><span class="text-2xl">${x.icon}</span><div class="flex-1"><div class="font-extrabold text-sm">${x.unlock || `${x.title} title`}</div><div class="text-xs text-slate-500">Level ${x.lv}: ${x.title}</div></div><span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${ok ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'}">${ok ? '✓ Unlocked' : `🔒 Lv. ${x.lv}`}</span></div>`; }).join('')}</div></div>`;
+  return head + bank + tabs + body;
 }
 
 function chapterView(id) {
@@ -349,7 +480,7 @@ function profileView() {
   const tabs = [['me', '🏅 My badges'], ['avatar', '✨ Avatar'], ['theme', '🎨 Theme']];
   return `<div class="pt-4 pb-3 flex items-center gap-3">${Avatar.html(S.av, 56)}<div class="flex-1 min-w-0"><h1 class="text-2xl font-extrabold truncate">${esc(DB.me()?.name || 'Joury')}</h1><div class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</div></div></div>
   <div class="grid grid-cols-3 gap-1 p-1 bg-white card mb-4 sticky top-2 z-20">${tabs.map(([k, l]) => `<button data-ptab="${k}" class="py-2.5 rounded-2xl text-sm font-bold ${pTab === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>
-  ${pTab === 'theme' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">🎨 My theme</h2><p class="text-sm text-slate-500 mb-3">Pick the colours you like best!</p>${Avatar.themePicker(S.theme)}</div>` : ''}
+  ${pTab === 'theme' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">🎨 My theme</h2><p class="text-sm text-slate-500 mb-3">Pick the colours you like best!</p>${Avatar.themePicker(S.theme, myLevel())}</div>` : ''}
   ${pTab === 'avatar' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">✨ Make your avatar</h2>${Avatar.builder(S.av)}</div>` : ''}
   ${pTab === 'me' ? `<div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${S.xp}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
   ${chatReady && Chat.badges().length ? `<div class="card p-5 mb-4 bg-gradient-to-br from-indigo-50 to-pink-50"><h2 class="font-extrabold mb-3">💝 From my family</h2><div class="grid grid-cols-3 gap-3">${Chat.badges().slice().reverse().map(m => `<div class="text-center p-2 rounded-2xl bg-white"><div class="text-4xl">${esc(m.badge?.icon || '🏅')}</div><div class="text-xs font-bold mt-1">${esc(m.badge?.title || '')}</div><div class="text-[11px] text-slate-500">from ${esc(m.sender_name || '')}</div></div>`).join('')}</div></div>` : ''}
@@ -412,7 +543,7 @@ function submit(userAns) {
   }
 }
 function advance() {
-  if (quiz.i + 1 >= quiz.list.length) { quiz.missionBonus = checkMission(); view = { name: 'result' }; render(); if (quiz.missionBonus) celebrate(true); scrollTo(0, 0); if (pct(quiz.results.filter(r => r.firstTry).length, quiz.results.length) >= 75) celebrate(true); return; }
+  if (quiz.i + 1 >= quiz.list.length) { if (quiz.mode === 'practice') dayState().rounds++; if (quiz.mode === 'mock') { const sc = pct(quiz.results.filter(r => r.firstTry).length, quiz.results.length); S.bestMock = Math.max(S.bestMock ?? 0, sc); } persist(); quiz.missionBonus = checkMission(); if (S.pendingLvUp) { const L = LEVELS.find(x => x.lv === S.pendingLvUp); S.pendingLvUp = null; if (L) setTimeout(() => levelUpModal(L), 900); } view = { name: 'result' }; render(); if (quiz.missionBonus) celebrate(true); scrollTo(0, 0); if (pct(quiz.results.filter(r => r.firstTry).length, quiz.results.length) >= 75) celebrate(true); return; }
   Object.assign(quiz, { i: quiz.i + 1, tries: 0, hint: false, t0: Date.now(), phase: 'ask', picked: null, wrongPicks: [] });
   render(); scrollTo(0, 0);
 }
@@ -431,7 +562,13 @@ document.addEventListener('click', e => {
   else if (d.chapter) { view = { name: 'chapter', id: d.chapter }; render(); scrollTo(0, 0); }
   else if (d.practice) startQuiz('practice', buildPractice(d.practice, d.lesson != null ? +d.lesson : null), chapter(d.practice).title, d.practice);
   else if (d.mock) startQuiz('mock', buildMock(+d.mock), 'Mock Exam');
-  else if (d.claim) { if (confirm('Claim this reward? Your parent will be told.')) DB.setWishStatus(+d.claim, 'claimed').then(e => { if (e) toast('Could not claim — try again'); else { toast('Claimed! 🎉 Waiting for your parent'); celebrate(true); } loadRewards(); }); }
+  else if (d.claim) claimModal(+d.claim);
+  else if (d.chest) { const g = +d.chest, c = CHESTS.find(x => x.goal === g), dd = dayState(); if (dd.chests[g]) return; if (dd.count < g) return toast(`Solve ${g - dd.count} more question${g - dd.count === 1 ? '' : 's'} today to open this chest!`); dd.chests[g] = true; persist(); bonusXp(c.bonus, `🎁 ${c.label} chest (${g} questions)`); celebrate(true); toast(`🎁 Chest opened! +${c.bonus} XP & 💎`); render(); }
+  else if (d.quest) { const q = QUESTS.find(x => x.id === d.quest), dd = dayState(); if (!q || dd.quests[q.id] || q.cur(dd) < q.max) return; dd.quests[q.id] = true; persist(); bonusXp(q.reward, `⚡ Quest: ${q.title}`); celebrate(true); toast(`🎉 Quest done! +${q.reward} XP & 💎`); render(); }
+  else if (d.pin) { S.pinWish = +d.pin; persist(); toast('📌 Pinned as your dream goal!'); render(); }
+  else if (d.wishtab) { wishTab = d.wishtab; render(); }
+  else if (d.wcat) { wishCat = d.wcat; document.querySelectorAll('[data-wcat]').forEach(x => { const on = x.dataset.wcat === wishCat; x.classList.toggle('border-pink-500', on); x.classList.toggle('bg-pink-50', on); x.classList.toggle('text-pink-700', on); x.classList.toggle('border-slate-200', !on); x.classList.toggle('bg-slate-50', !on); x.classList.toggle('text-slate-600', !on); }); }
+  else if (d.themelocked) toast(`🔒 Reach Level ${d.themelocked} to unlock this theme!`);
   else if (d.act === 'peek') { const p = $('#lp'); p.type = p.type === 'password' ? 'text' : 'password'; }
   else if (d.act === 'logout') { if (confirm('Log out? Your progress is saved.')) DB.signOut().then(() => { view = { name: 'login' }; render(); }); }
   else if (d.ptab) { pTab = d.ptab; render(); }
@@ -449,6 +586,14 @@ document.addEventListener('click', e => {
   else if (d.act === 'quit') { if (quiz.results.length && quiz.mode !== 'mock') { view = { name: 'result' }; } else view = { name: 'home' }; render(); }
   else if (d.act === 'mock') { view = { name: 'mock' }; render(); }
   else if (d.act === 'mistakes') { const due = dueMistakes(); if (!due.length) return toast(S.mistakes.length ? 'All caught up! Come back tomorrow 🌙' : 'No mistakes to fix yet 🎉'); startQuiz('mistakes', shuffle(due).slice(0, 10).map(m => m.q), 'Fix My Mistakes'); }
+});
+// wishlist: live "which reward does this price fit?" preview
+document.addEventListener('input', e => {
+  if (e.target.name !== 'price' || e.target.form?.id !== 'wishForm') return;
+  const el = $('#priceEst'), p = parseFloat(String(e.target.value).replace(/[^\d.]/g, '')); if (!el) return;
+  if (!(p > 0)) { el.textContent = 'Type a price to preview which reward it fits!'; return; }
+  const t = estTier(p);
+  el.innerHTML = t ? `💡 <b>${p} EGP</b> usually fits <b>${esc(t.title)}</b> (~${t.points} 💎). Your parent will confirm.` : `💡 <b>${p} EGP</b> is more than the biggest reward: ask your parent!`;
 });
 document.addEventListener('submit', e => {
   if (e.target.id === 'helpForm') { e.preventDefault(); return sendHelp(); }
@@ -481,7 +626,7 @@ async function submitWish(form) {
   if (!(price > 0)) return (err.textContent = 'Write the price in EGP');
   if (url && !/^https?:\/\//i.test(url)) return (err.textContent = 'The link must start with https://');
   err.textContent = '';
-  const e = await DB.addWish({ title, url: url || null, price_egp: price });
+  const e = await DB.addWish({ title: `${wishCat} ${title}`.slice(0, 80), url: url || null, price_egp: price });
   if (e) return (err.textContent = 'Could not save — check your internet');
   form.reset(); toast('Added! Your parent will set the goal 💖'); await loadRewards();
 }
