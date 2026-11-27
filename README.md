@@ -85,3 +85,21 @@ Each review card shows which AI made the question.
 - **Home:** special mission, "Continue your adventure" (the lesson closest to mastery), daily bonus chests (10/20/30 questions → +10/+20/+30), daily mini-quests (5 in a row, fix 2 mistakes, finish 2 rounds → +10/+15), and a 📌 pinned dream goal.
 - Chest, quest and mission bonuses are saved as `mode = 'bonus'`/`'mission'` rows, so the server-side points total, the wishlist and the monitor stay in sync. They're excluded from accuracy stats.
 - **Wishlist:** treasure bank card, tabs 🎯 Saving / 🏆 Won shelf / ✨ Free unlocks, 📌 pin a dream goal, category icons, a live "which reward does this price fit" preview, and a piggy-bank check before claiming.
+
+## Families, children and subjects (v3)
+The app is now **multi-family**. Each family sees only its own data, and each child sees only their own progress, wishes and help problems. The database's Row Level Security enforces this.
+- **Parents** sign in on `monitor.html`. A new family uses **Create a family account** on the login page, which signs up and creates an empty family with that person as first parent.
+- **Monitor → ⚙️ Controls → 👨‍👩‍👧 Family:**
+  - **add a child**: name, login email (can be made up, e.g. `sara@family.local`), password, grade 1–12;
+  - **add a co-parent**;
+  - **switch subjects on or off per child**;
+  - change a child's grade, set a new password, or remove a child.
+- The child switcher at the top of the monitor chooses which child every tab shows: stats, missions, unlocked chapters, wishlist, gifts and badges, help problems, and reset.
+- **Subjects:** Math, Arabic, Social Studies, Science, English and German. Every subject is **off until a parent switches it on**. Built-in content exists only for **Math, Grade 6** so far. Other subjects and Math for other grades show **Coming soon**.
+
+### One-time upgrade / setup
+1. Run the latest `supabase.sql` (SQL Editor → New query → paste all → Run). It migrates the existing single-family data into one family.
+2. Deploy the new Edge Function **`family-admin`**: Edge Functions → Deploy a new function → Via editor, name `family-admin`, paste `supabase/functions/family-admin/index.ts`, then Deploy.
+3. Re-deploy **`photo-questions`** (it now uses the child's grade).
+4. To let other families sign up: Authentication → Sign In / Providers → turn **on** "Allow new users to sign up". Each new sign-up gets its own empty family and can't see anyone else's data. Turn "Confirm email" off if you don't want them to confirm by email.
+`supabase-roles.sql` is no longer needed: children and co-parents are added from the monitor.

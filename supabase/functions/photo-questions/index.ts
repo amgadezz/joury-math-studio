@@ -1,5 +1,5 @@
 // Supabase Edge Function: turns a parent's problem photo into new practice questions using FREE AI services.
-// Questions are saved with status 'review' — a parent must approve them before Joury can see them (enforced by RLS).
+// Questions are saved with status 'review' — a parent must approve them before the child can see them (enforced by RLS).
 //
 // Secrets (Supabase → Edge Functions → Secrets). Each can hold SEVERAL keys separated by commas:
 //   GEMINI_API_KEY      e.g.  key1,key2          (Google AI Studio, free tier)
@@ -259,8 +259,8 @@ Deno.serve(async (req) => {
   const mode = (body as any).mode;
   if (!(role === "parent" || (role === "student" && mode === "solve"))) return json({ error: role ? "Not allowed" : "Parents only" }, 403);
 
-  // ----- mode "solve": Joury's "Ask for help" photo → transcribe, classify, solve. Saved as PENDING for a parent to check.
-  // The answer is never returned to the caller; Joury can only read it after a parent approves (enforced by RLS).
+  // ----- mode "solve": a child's "Ask for help" photo → transcribe, classify, solve. Saved as PENDING for a parent to check.
+  // The answer is never returned to the caller; the child can only read it after a parent approves (enforced by RLS).
   if (mode === "solve") {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!serviceKey) return json({ error: "Server is missing SUPABASE_SERVICE_ROLE_KEY" }, 500);
@@ -276,7 +276,9 @@ Deno.serve(async (req) => {
     if (f.error || !f.data) return sfail("Could not read the photo");
     const img = encodeBase64(new Uint8Array(await f.data.arrayBuffer()));
     const list2 = chs.map((c) => `${c.id} "${c.title}": ${c.lessons.map((l, i) => `${i}=${l}`).join("; ")}`).join("\n");
-    const sprompt = `You are a kind Cambridge Primary Mathematics Year 6 teacher helping an 11-year-old girl with a homework problem she photographed.
+    const { data: kidP } = photo.student_id ? await admin.from("profiles").select("grade").eq("user_id", photo.student_id).maybeSingle() : { data: null };
+    const sg = Number(kidP?.grade) || 6;
+    const sprompt = `You are a kind primary/middle-school Mathematics teacher (Cambridge style) helping a Grade ${sg} student (about ${sg + 5} years old) with a homework problem they photographed.
 1. problem: write out the problem from the photo exactly, in clear text (if there are several, take the first complete one).
 2. chapter + lesson: which chapter id and lesson number (integer from that chapter's list) the problem practises.
 3. difficulty: 1 = easy (one step), 2 = medium (two steps), 3 = challenge (several steps or a word problem).
@@ -306,7 +308,8 @@ Chapters:\n${list2}`;
     const B: any = body, txt = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
     q.prompt = txt(B.prompt, 400) ?? q.prompt; q.answer = txt(B.answer, 60) ?? q.answer;
     if (Array.isArray(B.steps) && B.steps.length) q.steps = B.steps.slice(0, 4).map((x: unknown) => String(x).slice(0, 200));
-    const vprompt = `You are a Cambridge Primary Mathematics Year 6 teacher. Design ONE simple diagram that helps an 11-year-old understand this question.
+    const vg = Number((body as any).grade) || 6;
+    const vprompt = `You are a Mathematics teacher (Cambridge style). Design ONE simple diagram that helps a Grade ${vg} student understand this question.
 Question: ${q.prompt}
 ${q.type === "mcq" && q.options?.length ? `Choices: ${q.options.join(" | ")}\n` : ""}Correct answer: ${q.answer}
 Solution steps: ${(q.steps || []).join(" / ")}
@@ -333,8 +336,9 @@ ${pnote ? `The parent asked for this in the diagram: "${pnote}". Follow it as lo
 
   const hint = photo.chapter ? chapters.find((c) => c.id === photo.chapter) : null;
   const chList = chapters.map((c) => `${c.id} "${c.title}": ${c.lessons.map((l, i) => `${i}=${l}`).join("; ")}`).join("\n");
-  const prompt = `You are a Cambridge Primary Mathematics Year 6 teacher writing practice questions for an 11-year-old girl.
-The photo shows a workbook problem she found hard.${photo.note ? ` Parent's note: "${photo.note}".` : ""}
+  const qg = Number((body as any).grade) || 6;
+  const prompt = `You are a Mathematics teacher (Cambridge style) writing practice questions for a Grade ${qg} student (about ${qg + 5} years old).
+The photo shows a workbook problem the student found hard.${photo.note ? ` Parent's note: "${photo.note}".` : ""}
 1. Work out what skill the problem tests.
 2. Write 4 NEW practice questions on the same skill (change the numbers and context; do not copy the original). Start easier and get slightly harder.
 3. Use British English, short sentences, child-friendly contexts. No names of real people, no personal data.

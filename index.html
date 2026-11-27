@@ -7,21 +7,21 @@
 <meta name="theme-color" content="#4F46E5">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Joury's Math Studio</title>
+<title>Learning Studio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="avatar.js?v=202611272312"></script>
+<script src="avatar.js?v=202611272356"></script>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611272312"></script>
-<script src="app-data.js?v=202611272312"></script>
-<script src="app-data-phase2.js?v=202611272312"></script>
-<script src="db.js?v=202611272312"></script>
-<script src="messages.js?v=202611272312"></script>
+<script src="config.js?v=202611272356"></script>
+<script src="app-data.js?v=202611272356"></script>
+<script src="app-data-phase2.js?v=202611272356"></script>
+<script src="db.js?v=202611272356"></script>
+<script src="messages.js?v=202611272356"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; min-height: 100vh; background-attachment: fixed !important; }
   .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
@@ -78,6 +78,7 @@ const mastered = ch => { const P = prog(ch); return P.progress >= 100 && P.accur
 async function pullCloud() {
   if (!DB.configured) return;
   try {
+    await DB.whoami();   // picks up subjects / grade a parent just changed
     const [ctl, qs] = await Promise.all([DB.getControl(), DB.getCustomQuestions()]);
     let didReset = false;
     if (ctl) {
@@ -222,7 +223,7 @@ function header() {
       <button data-go="profile" class="flex items-center gap-3 min-w-0 text-left" aria-label="Profile">
         <span class="relative shrink-0"><span class="block rounded-full p-[3px]" style="background:${rainbow ? 'conic-gradient(#F59E0B,#EC4899,#6366F1,#10B981,#F59E0B)' : 'rgb(var(--p200))'}">${Avatar.html(S.av, 54)}</span>
           <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-900 text-amber-300 text-[11px] font-extrabold whitespace-nowrap shadow">Lv. ${L.cur.lv}</span></span>
-        <span class="min-w-0"><span class="flex items-center gap-1.5 flex-wrap"><span class="text-lg font-extrabold leading-tight">Hi ${esc(DB.me()?.name || 'Joury')}!</span><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${L.cur.icon} ${L.cur.title}</span></span>
+        <span class="min-w-0"><span class="flex items-center gap-1.5 flex-wrap"><span class="text-lg font-extrabold leading-tight">Hi ${esc(DB.me()?.name || 'there')}!</span><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${L.cur.icon} ${L.cur.title}</span></span>
           <span class="flex items-center gap-1.5 text-xs text-slate-500 mt-1 font-semibold flex-wrap"><span class="text-orange-600 font-bold">🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</span>${S.streak >= 3 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-extrabold">⚡ ${S.streak}x combo</span>` : ''}${syncPill()}</span></span>
       </button>
       ${DB.configured ? `<button data-go="rewards" class="shrink-0 text-right px-3 py-2 rounded-2xl bg-gradient-to-br from-pink-50 to-amber-50 border border-pink-200"><div class="font-extrabold text-pink-600">💎 ${P.balance}</div><div class="text-[11px] font-bold text-slate-500">Star Coins ›</div></button>` : ''}
@@ -255,6 +256,28 @@ function checkMission() {
   const row = { session_id: sessionId, mode: 'mission', chapter: c.focus_chapter, lesson: null, question: `🎯 Mission bonus: ${chapter(c.focus_chapter).title}`, user_answer: c.mission_id, correct_answer: '', is_correct: true, first_try: true, hint_used: false, tries: 0, time_ms: 0, xp: pts, created_at: new Date().toISOString() };
   S.log.push(row); persist(); if (DB.configured) DB.logAttempt(row).then(r => { setSync(r.ok ? 'ok' : 'offline'); loadRewards(); });
   return pts;
+}
+// ---------- subjects (a parent switches each one on per child) ----------
+const SUBJECTS = [
+  { id: 'math', name: 'Math', icon: '🔢', color: 'from-indigo-50 to-sky-50' },
+  { id: 'arabic', name: 'Arabic', sub: 'العربية', icon: '🌙', color: 'from-emerald-50 to-teal-50' },
+  { id: 'social', name: 'Social Studies', icon: '🌍', color: 'from-amber-50 to-orange-50' },
+  { id: 'science', name: 'Science', icon: '🔬', color: 'from-lime-50 to-green-50' },
+  { id: 'english', name: 'English', icon: '📘', color: 'from-blue-50 to-indigo-50' },
+  { id: 'german', name: 'German', sub: 'Deutsch', icon: '📙', color: 'from-rose-50 to-amber-50' },
+];
+const MATH_BANK_GRADES = [6];   // grades that have built-in Math questions so far
+const subjOn = id => !DB.configured || (DB.me()?.subjects || []).includes(id);
+const kidGrade = () => DB.me()?.grade || 6;
+const mathReady = () => subjOn('math') && MATH_BANK_GRADES.includes(kidGrade());
+function subjectTiles() {
+  return `<section class="mb-4"><div class="flex items-center justify-between mb-2"><h2 class="font-extrabold">📚 My subjects</h2>${DB.configured ? `<span class="text-xs font-semibold text-slate-400">Grade ${kidGrade()}</span>` : ''}</div>
+    <div class="grid grid-cols-3 md:grid-cols-6 gap-2">${SUBJECTS.map(s => {
+      const on = subjOn(s.id), ready = s.id === 'math' && mathReady();
+      const state = !on ? '🔒 Ask a parent' : ready ? 'Practise ›' : s.id === 'math' ? `Grade ${kidGrade()}: soon` : 'Coming soon';
+      return `<button ${ready ? 'data-go="chapters"' : `data-subj="${s.id}"`} class="card p-3 text-center bg-gradient-to-br ${on ? s.color : 'from-slate-50 to-slate-100'} ${on ? '' : 'opacity-60 grayscale'} border-2 ${ready ? 'border-indigo-200' : 'border-transparent'}">
+        <div class="text-3xl">${s.icon}</div><div class="font-extrabold text-sm mt-1 leading-tight">${s.name}</div>${s.sub ? `<div class="text-[11px] text-slate-500" dir="auto">${s.sub}</div>` : ''}
+        <div class="text-[11px] font-bold mt-1 ${ready ? 'text-indigo-600' : on ? 'text-amber-600' : 'text-slate-400'}">${state}</div></button>`; }).join('')}</div></section>`;
 }
 function nextLesson() {
   let best = null;
@@ -294,11 +317,13 @@ function homeView() {
     <button data-act="mistakes" class="card p-3.5 text-left border-2 ${due ? 'border-rose-200' : 'border-transparent'}"><div class="flex items-center justify-between"><span class="text-2xl">🔧</span>${due ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">${due} ready</span>` : ''}</div><div class="font-extrabold text-sm mt-1.5">Fix My Mistakes</div><div class="text-xs text-slate-500 mt-0.5">${due ? 'Fixing counts for your quest!' : S.mistakes.length ? 'All caught up ✓' : 'Nothing to fix yet'}</div></button>
     <button data-act="mock" class="card p-3.5 text-left border-2 border-transparent"><div class="flex items-center justify-between"><span class="text-2xl">🏰</span>${S.bestMock != null ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Best ${S.bestMock}%</span>` : ''}</div><div class="font-extrabold text-sm mt-1.5">Boss Mock Exam</div><div class="text-xs text-slate-500 mt-0.5">15 or 25 questions</div></button></div>`;
   const chaptersBtn = `<button data-go="chapters" class="w-full card p-4 mb-4 flex items-center gap-3 text-left"><span class="text-3xl">📚</span><div class="flex-1"><div class="font-extrabold">Chapters</div><div class="text-sm text-slate-500">Term 1 readiness <b>${ready}%</b> · ${TERM1.filter(id => prog(id).progress >= 100).length}/${TERM1.length} complete</div></div><span class="text-slate-300 text-xl">›</span></button>`;
-  return `${header()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${mission}${adventure}${chests}</div><div>${quests}${tiles}${dreamGoal()}${helpCard()}${chatCard()}${chaptersBtn}</div></div>`;
+  if (!mathReady()) return `${header()}${subjectTiles()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${dreamGoal()}${subjOn('math') ? helpCard() : ''}</div><div>${chatCard()}</div></div>`;
+  return `${header()}${subjectTiles()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${mission}${adventure}${chests}</div><div>${quests}${tiles}${dreamGoal()}${helpCard()}${chatCard()}${chaptersBtn}</div></div>`;
 }
 
 let chTerm = 'now';
 function chaptersView() {
+  if (!mathReady()) return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">📚 Chapters</h1></div>${subjectTiles()}<div class="card p-5 text-center text-slate-500">${subjOn('math') ? `Math for Grade ${kidGrade()} is coming soon! 🚀` : 'Ask a parent to switch on a subject for you 🙂'}</div>`;
   const open = D.CHAPTERS.filter(c => TERM1.includes(c.id) || unlocked().includes(c.id)), later = D.CHAPTERS.filter(c => !open.includes(c));
   const list = chTerm === 'now' ? open : later;
   return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">📚 Chapters</h1></div>
@@ -395,7 +420,7 @@ function rewardsView() {
   const bank = `<div class="card p-5 mb-4 bg-gradient-to-br from-pink-50 via-white to-amber-50 border border-pink-200"><div class="flex flex-wrap items-center justify-between gap-3">
       <div><div class="text-xs font-extrabold uppercase tracking-wide text-pink-600">🎁 My treasure bank</div><div class="text-3xl font-extrabold text-pink-600 mt-1">💎 ${P.balance} <span class="text-base text-slate-600 font-bold">Star Coins</span></div>
       <div class="text-xs text-slate-500 mt-1">🛡️ Your <b>Level ${L.cur.lv} (${P.earned} XP)</b> never goes down when you spend coins!</div></div>
-      <div class="p-3 rounded-2xl bg-white border border-slate-200 text-xs space-y-1"><div class="font-extrabold text-slate-700">⚡ How to earn:</div><div class="text-slate-600">• Right answer: <b>+5 💎</b></div><div class="text-slate-600">• Chests & quests: <b>+10 to +30 💎</b></div><div class="text-slate-600">• Missions & gifts from Mom and Dad</div></div></div>
+      <div class="p-3 rounded-2xl bg-white border border-slate-200 text-xs space-y-1"><div class="font-extrabold text-slate-700">⚡ How to earn:</div><div class="text-slate-600">• Right answer: <b>+5 💎</b></div><div class="text-slate-600">• Chests & quests: <b>+10 to +30 💎</b></div><div class="text-slate-600">• Missions & gifts from your parents</div></div></div>
     ${pm ? `<div class="mt-4 pt-4 border-t border-pink-100"><div class="flex items-center justify-between text-xs font-bold gap-2"><span class="text-pink-700 truncate">📌 ${esc(wishName(pin))} (${Number(pin.price_egp)} EGP)</span><span class="shrink-0">${P.balance} / ${pm.points} 💎</span></div>
       <div class="h-3 bg-slate-100 rounded-full overflow-hidden mt-1.5"><div class="h-full bg-gradient-to-r from-pink-500 to-amber-400" style="width:${Math.min(100, Math.round(100 * P.balance / pm.points))}%"></div></div>
       <div class="flex items-center justify-between mt-2 text-xs"><span class="font-semibold text-slate-600">${pm.points > P.balance ? `🎯 About <b>${Math.ceil((pm.points - P.balance) / 5)} right answers</b> left!` : '🎉 Ready to claim!'}</span><button data-go="home" class="font-extrabold text-indigo-600">Play to earn 💎 →</button></div></div>` : ''}</div>`;
@@ -458,7 +483,7 @@ function quizView() {
   return `<div class="flex items-center gap-3 py-4"><button data-act="quit" class="btn px-4 bg-white card" aria-label="Quit">✕</button>
     <div class="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-indigo-500 transition-all" style="width:${(quiz.i + (done ? 1 : 0)) / N * 100}%"></div></div><span class="text-sm font-bold text-slate-500">${quiz.i + 1}/${N}</span></div>
   <div class="card p-5">
-    <div class="flex items-center justify-between mb-3"><span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full">${c.icon} Ch ${c.num} · ${esc(c.lessons[q.lesson] || c.title)}</span>${q.custom ? '<span class="text-xs font-bold bg-pink-50 text-pink-700 px-2.5 py-1 rounded-full ml-1">👪 From Mom & Dad</span>' : ''}${!mock && ph === 'ask' ? `<button data-act="hint" class="text-sm font-bold text-amber-600 px-2 py-2">💡 Hint</button>` : ''}</div>
+    <div class="flex items-center justify-between mb-3"><span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full">${c.icon} Ch ${c.num} · ${esc(c.lessons[q.lesson] || c.title)}</span>${q.custom ? '<span class="text-xs font-bold bg-pink-50 text-pink-700 px-2.5 py-1 rounded-full ml-1">👪 From your parents</span>' : ''}${!mock && ph === 'ask' ? `<button data-act="hint" class="text-sm font-bold text-amber-600 px-2 py-2">💡 Hint</button>` : ''}</div>
     <p class="text-xl font-bold leading-relaxed mb-5">${esc(q.prompt)}</p>${kw ? kw + '<div class="h-4"></div>' : ''}
     ${input}
   </div>
@@ -492,12 +517,12 @@ function profileView() {
     ...D.CHAPTERS.filter(c => TERM1.includes(c.id)).map(c => [c.icon, 'Ch ' + c.num + ' master', mastered(c.id)]),
   ];
   const tabs = [['me', '🏅 My badges'], ['avatar', '✨ Avatar'], ['theme', '🎨 Theme']];
-  return `<div class="pt-4 pb-3 flex items-center gap-3">${Avatar.html(S.av, 56)}<div class="flex-1 min-w-0"><h1 class="text-2xl font-extrabold truncate">${esc(DB.me()?.name || 'Joury')}</h1><div class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</div></div></div>
+  return `<div class="pt-4 pb-3 flex items-center gap-3">${Avatar.html(S.av, 56)}<div class="flex-1 min-w-0"><h1 class="text-2xl font-extrabold truncate">${esc(DB.me()?.name || 'there')}</h1><div class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</div></div></div>
   <div class="grid grid-cols-3 gap-1 p-1 bg-white card mb-4 sticky top-2 z-20">${tabs.map(([k, l]) => `<button data-ptab="${k}" class="py-2.5 rounded-2xl text-sm font-bold ${pTab === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>
   ${pTab === 'theme' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">🎨 My theme</h2><p class="text-sm text-slate-500 mb-3">Pick the colours you like best!</p>${Avatar.themePicker(S.theme, myLevel())}</div>` : ''}
   ${pTab === 'avatar' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">✨ Make your avatar</h2>${Avatar.builder(S.av)}</div>` : ''}
   ${pTab === 'me' ? `<div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${points().earned}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
-  ${chatReady && Chat.badges().length ? `<div class="card p-5 mb-4 bg-gradient-to-br from-indigo-50 to-pink-50"><h2 class="font-extrabold mb-3">💝 From my family</h2><div class="grid grid-cols-3 gap-3">${Chat.badges().slice().reverse().map(m => `<div class="text-center p-2 rounded-2xl bg-white"><div class="text-4xl">${esc(m.badge?.icon || '🏅')}</div><div class="text-xs font-bold mt-1">${esc(m.badge?.title || '')}</div><div class="text-[11px] text-slate-500">from ${esc(m.sender_name || '')}</div></div>`).join('')}</div></div>` : ''}
+  ${chatReady && Chat.badges(DB.me()?.id).length ? `<div class="card p-5 mb-4 bg-gradient-to-br from-indigo-50 to-pink-50"><h2 class="font-extrabold mb-3">💝 From my family</h2><div class="grid grid-cols-3 gap-3">${Chat.badges(DB.me()?.id).slice().reverse().map(m => `<div class="text-center p-2 rounded-2xl bg-white"><div class="text-4xl">${esc(m.badge?.icon || '🏅')}</div><div class="text-xs font-bold mt-1">${esc(m.badge?.title || '')}</div><div class="text-[11px] text-slate-500">from ${esc(m.sender_name || '')}</div></div>`).join('')}</div></div>` : ''}
   <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>
   ${DB.me() ? `<div class="text-center mt-6 text-sm text-slate-500">Logged in as <b>${esc(DB.me().name)}</b><br><button data-act="logout" class="btn px-6 mt-2 bg-white border-2 border-slate-200 text-slate-600">Log out</button></div>` : ''}` : ''}`;
 }
@@ -505,7 +530,7 @@ let pTab = 'me';
 
 function loginView(msg) {
   return `<div class="min-h-[85vh] flex flex-col justify-center">
-  <div class="text-center mb-6"><div class="text-6xl">🦄</div><h1 class="text-3xl font-extrabold mt-2">Joury's Math Studio</h1><p class="text-slate-500 mt-1">Log in to start practising ✨</p></div>
+  <div class="text-center mb-6"><div class="text-6xl">🦄</div><h1 class="text-3xl font-extrabold mt-2">Learning Studio</h1><p class="text-slate-500 mt-1">Log in to start practising ✨</p></div>
   <form id="loginForm" method="post" action="#" class="card p-6 flex flex-col gap-4" autocomplete="on">
     <label class="font-semibold">Username<input id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required class="mt-1 w-full border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-lg" style="min-height:56px" placeholder="joury"></label>
     <label class="font-semibold">Password<div class="relative mt-1"><input id="lp" name="password" type="password" autocomplete="current-password" required class="w-full border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 pr-14 text-lg" style="min-height:56px"><button type="button" data-act="peek" class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-2 text-xl" aria-label="Show password">👁️</button></div></label>
@@ -577,6 +602,7 @@ document.addEventListener('click', e => {
   else if (d.practice) startQuiz('practice', buildPractice(d.practice, d.lesson != null ? +d.lesson : null), chapter(d.practice).title, d.practice);
   else if (d.mock) startQuiz('mock', buildMock(+d.mock), 'Mock Exam');
   else if (d.claim) claimModal(+d.claim);
+  else if (d.subj) { const s = SUBJECTS.find(x => x.id === d.subj); toast(subjOn(d.subj) ? `${s.icon} ${s.name} is coming soon! 🚀` : `🔒 Ask a parent to switch on ${s.name} for you`); }
   else if (d.chest) { const g = +d.chest, c = CHESTS.find(x => x.goal === g), dd = dayState(); if (dd.chests[g]) return; if (dd.count < g) return toast(`Solve ${g - dd.count} more question${g - dd.count === 1 ? '' : 's'} today to open this chest!`); dd.chests[g] = true; persist(); bonusXp(c.bonus, `🎁 ${c.label} chest (${g} questions)`); celebrate(true); toast(`🎁 Chest opened! +${c.bonus} XP & 💎`); render(); }
   else if (d.quest) { const q = QUESTS.find(x => x.id === d.quest), dd = dayState(); if (!q || dd.quests[q.id] || q.cur(dd) < q.max) return; dd.quests[q.id] = true; persist(); bonusXp(q.reward, `⚡ Quest: ${q.title}`); celebrate(true); toast(`🎉 Quest done! +${q.reward} XP & 💎`); render(); }
   else if (d.pin) { S.pinWish = +d.pin; persist(); toast('📌 Pinned as your dream goal!'); render(); }
@@ -654,7 +680,7 @@ async function loadChat() {
 }
 function announceGifts() {
   const me = DB.me()?.id, seen = new Set(S.announced || []);
-  const fresh = Chat.unread(me).filter(m => (m.kind === 'gift' || m.kind === 'badge') && !seen.has(m.id));
+  const fresh = Chat.unread(me).filter(m => (m.kind === 'gift' || m.kind === 'badge') && m.to_student === me && !seen.has(m.id));
   if (!fresh.length) return;
   S.announced = [...seen, ...fresh.map(m => m.id)].slice(-200); persist();
   const g = fresh.filter(m => m.kind === 'gift').reduce((n, m) => n + m.gift_points, 0), b = fresh.filter(m => m.kind === 'badge').length;
@@ -662,7 +688,7 @@ function announceGifts() {
 }
 function onChat(type, m) {
   const me = DB.me()?.id;
-  if (type === 'INSERT' && m.sender_id !== me) {
+  if (type === 'INSERT' && m.sender_id !== me && (m.kind === 'text' || m.to_student === me)) {
     if (view.name === 'messages') markChatRead();
     else toast(m.kind === 'deduct' ? `➖ ${m.sender_name} took away ${-m.gift_points} points: ${m.body || ''}` : m.kind === 'gift' ? `🎁 ${m.sender_name} sent you ${m.gift_points} points!` : m.kind === 'badge' ? `🏅 ${m.sender_name} gave you a badge: ${m.badge?.title || ''}` : `💌 ${m.sender_name}: ${String(m.body).slice(0, 40)}`);
     if (m.kind === 'gift' || m.kind === 'badge') { S.announced = [...(S.announced || []), m.id].slice(-200); persist(); celebrate(true); }
@@ -681,7 +707,7 @@ async function sendMsg(body) {
   if (e) return toast(/messages|schema cache/i.test(e.message || '') ? 'Chat is not ready yet — ask your parent to finish setting it up 🛠️' : 'Could not send — check your internet');
   if (!chatSub) { await Chat.load(); refreshChatUI(); }
 }
-// ---------- 📸 Ask for help: Joury photographs a problem; AI solves it; a parent approves before she sees the answer ----------
+// ---------- 📸 Ask for help: the child photographs a problem; AI solves it; a parent approves before the answer is shown ----------
 let help = { list: [], sol: {}, urls: {}, ready: false, busy: '' }, helpOpen = null, helpSub = null;
 async function loadHelp() {
   if (!DB.configured || !DB.me() || DB.me().role !== 'student') return;
@@ -706,7 +732,8 @@ function subscribeHelp() {
       loadHelp();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'problem_solutions' }, () => loadHelp())
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'control' }, () => pullCloud())
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'kid_control' }, () => pullCloud())
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, async p => { if (p.new?.user_id === DB.me()?.id) { await DB.whoami(); render(); } })
     .subscribe();
 }
 const helpCounts = () => ({ sent: help.list.length, waiting: help.list.filter(x => x.help_status === 'waiting').length, answered: help.list.filter(x => x.help_status === 'answered').length });
@@ -726,7 +753,7 @@ async function sendHelp() {
   const file = $('#helpFile').files[0]; if (!file) return toast('Take or choose a photo first 📸');
   help.busy = 'Sending your photo…'; render();
   try {
-    const c = DB.client, blob = await shrinkPhoto(file), path = `student/${new Date().toISOString().slice(0, 10)}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const c = DB.client, blob = await shrinkPhoto(file), path = `${DB.me().family}/student/${DB.me().id}/${new Date().toISOString().slice(0, 10)}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
     const up = await c.storage.from('problems').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
     const ins = await c.from('problem_images').insert({ path, note: ($('#helpNote')?.value || '').trim() || null }).select('id').single(); if (ins.error) throw ins.error;
     Chat.send({ kind: 'text', body: '📸 I sent you a problem to check. Can you help me?' }).catch(() => {});
@@ -741,7 +768,7 @@ function helpView() {
     const c = x.chapter ? chapter(x.chapter) : null, sol = help.sol[x.id], open = helpOpen === x.id;
     const st = x.help_status === 'answered' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✅ Answer ready</span>'
       : x.help_status === 'declined' ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">💬 Parent will explain</span>'
-      : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${x.ai_status === 'processing' ? '🤖 Reading…' : '⏳ Waiting for Mom & Dad'}</span>`;
+      : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${x.ai_status === 'processing' ? '🤖 Reading…' : '⏳ Waiting for your parents'}</span>`;
     return `<div class="card p-3 mb-3"><button data-helpopen="${x.id}" class="w-full flex gap-3 text-left">
       <div class="w-20 h-20 rounded-xl overflow-hidden bg-slate-100 shrink-0">${help.urls[x.path] ? `<img src="${help.urls[x.path]}" alt="" class="w-full h-full object-cover">` : ''}</div>
       <div class="flex-1 min-w-0"><div class="text-xs font-semibold text-indigo-600">${c ? `${c.icon} Ch ${c.num} · ${esc(c.lessons[x.lesson] || c.title)}` : 'Sorting it out…'} ${stars(x.difficulty)}</div>
@@ -749,12 +776,12 @@ function helpView() {
       ${open && x.help_status === 'answered' && sol ? `<div class="mt-3 border-t pt-3 pop"><div class="font-extrabold text-emerald-700 text-lg">Answer: ${esc(sol.answer)}</div>${sol.visual ? `<div class="bg-slate-50 rounded-xl p-2 my-2">${D.renderVisualSVG(sol.visual)}</div>` : ''}${stepsList({ steps: sol.steps || [] })}</div>` : ''}
       ${open && x.help_status === 'declined' ? `<div class="mt-3 border-t pt-3 text-sm text-amber-800">💬 ${esc(x.help_note || 'Your parent will go through this one with you.')}</div>` : ''}</div>`;
   };
-  return `<div class="pt-4 pb-3"><h1 class="text-2xl font-extrabold">📸 Ask for help</h1><p class="text-sm text-slate-500">Snap a problem you're stuck on. Mom or Dad checks the answer, then you can see how to solve it.</p></div>
+  return `<div class="pt-4 pb-3"><h1 class="text-2xl font-extrabold">📸 Ask for help</h1><p class="text-sm text-slate-500">Snap a problem you're stuck on. A parent checks the answer, then you can see how to solve it.</p></div>
   <div class="grid grid-cols-3 gap-2 mb-4 text-center">${[['📨', n.sent, 'sent'], ['⏳', n.waiting, 'waiting'], ['✅', n.answered, 'answered']].map(([i, v, l]) => `<div class="card p-3"><div class="text-xl">${i}</div><div class="text-xl font-extrabold">${v}</div><div class="text-xs text-slate-500">${l}</div></div>`).join('')}</div>
   <form id="helpForm" class="card p-4 mb-5 flex flex-col gap-3">
     <label class="flex flex-col items-center justify-center gap-1 border-2 border-dashed border-indigo-200 rounded-2xl p-6 text-center cursor-pointer"><span class="text-5xl">📸</span><span class="font-bold text-indigo-700">Take a photo of the problem</span><span id="helpPick" class="text-xs text-slate-500">Only the problem, please: no faces</span><input id="helpFile" type="file" accept="image/*" class="hidden" onchange="document.getElementById('helpPick').textContent = this.files.length ? 'Photo ready ✓' : 'Only the problem, please: no faces'"></label>
     <input id="helpNote" maxlength="200" class="border-2 border-slate-200 rounded-2xl px-4" style="min-height:48px" placeholder="What are you stuck on? (optional)">
-    <button class="btn bg-indigo-600 text-white text-lg" ${help.busy ? 'disabled' : ''}>${help.busy ? esc(help.busy) : 'Send to Mom & Dad 💌'}</button></form>
+    <button class="btn bg-indigo-600 text-white text-lg" ${help.busy ? 'disabled' : ''}>${help.busy ? esc(help.busy) : 'Send to my parents 💌'}</button></form>
   <h2 class="font-extrabold mb-2">My problems</h2>
   ${help.err ? `<div class="card p-4 text-sm text-slate-500">Ask for help is not ready yet: ask your parent to finish the setup 🛠️</div>` : !help.ready ? '<div class="text-center text-slate-400 py-6">Loading…</div>' : help.list.length ? help.list.map(item).join('') : '<div class="text-center text-slate-400 py-6">No problems sent yet</div>'}`;
 }
@@ -762,7 +789,7 @@ function helpView() {
 function chatCard() {
   if (!DB.configured || !DB.me()) return '';
   const n = chatReady ? Chat.unread(DB.me().id).length : 0;
-  return `<button id="chatCard" data-go="messages" class="w-full text-left card p-4 mb-4 flex items-center gap-3 ${n ? 'border-2 border-indigo-300' : ''}"><span class="text-3xl">💌</span><div class="flex-1"><div class="font-extrabold">Messages</div><div class="text-sm text-slate-500">${n ? `${n} new from your family!` : 'Chat with Mom & Dad'}</div></div>${n ? `<span class="min-w-[28px] h-7 px-2 rounded-full bg-rose-500 text-white font-bold grid place-items-center">${n}</span>` : '<span class="text-slate-300 text-xl">›</span>'}</button>`;
+  return `<button id="chatCard" data-go="messages" class="w-full text-left card p-4 mb-4 flex items-center gap-3 ${n ? 'border-2 border-indigo-300' : ''}"><span class="text-3xl">💌</span><div class="flex-1"><div class="font-extrabold">Messages</div><div class="text-sm text-slate-500">${n ? `${n} new from your family!` : 'Chat with your family'}</div></div>${n ? `<span class="min-w-[28px] h-7 px-2 rounded-full bg-rose-500 text-white font-bold grid place-items-center">${n}</span>` : '<span class="text-slate-300 text-xl">›</span>'}</button>`;
 }
 function messagesView() {
   return `<div class="flex flex-col lg:!h-[calc(100dvh-24px)]" style="height:calc(100dvh - 78px - env(safe-area-inset-bottom))">

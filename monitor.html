@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0F172A">
-<title>Math Studio Monitor</title>
+<title>Family Learning Monitor</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
-<script src="config.js?v=202611272312"></script>
-<script src="avatar.js?v=202611272312"></script>
-<script src="app-data.js?v=202611272312"></script>
-<script src="app-data-phase2.js?v=202611272312"></script>
-<script src="db.js?v=202611272312"></script>
-<script src="messages.js?v=202611272312"></script>
+<script src="config.js?v=202611272356"></script>
+<script src="avatar.js?v=202611272356"></script>
+<script src="app-data.js?v=202611272356"></script>
+<script src="app-data-phase2.js?v=202611272356"></script>
+<script src="db.js?v=202611272356"></script>
+<script src="messages.js?v=202611272356"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; min-height: 100vh; }
   .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -38,6 +38,17 @@ const ch = id => D.CHAPTERS.find(c => c.id === id) || { num: '?', title: id, ico
 const pct = (c, a) => a ? Math.round(100 * c / a) : 0;
 const dkey = t => new Date(t).toLocaleDateString('en-CA');
 let rows = [], control = null, customQs = [], live = false, milestones = [], wishes = [], family = [];
+// the child the monitor is showing (each family can have several)
+let kidId = (() => { try { return localStorage.getItem('monitor_kid') || ''; } catch { return ''; } })();
+const kids = () => family.filter(f => f.role === 'student');
+const K = () => kids().find(k => k.user_id === kidId) || null;
+const KN = () => K()?.display_name || 'your child';
+const kidName = id => family.find(f => f.user_id === id)?.display_name || 'your child';
+function pickKid(id) {
+  const list = kids(); kidId = (id && list.some(k => k.user_id === id)) ? id : (list.some(k => k.user_id === kidId) ? kidId : (list[0]?.user_id || ''));
+  try { localStorage.setItem('monitor_kid', kidId); } catch {}
+}
+const SUBJECTS = [['math', '🔢', 'Math'], ['arabic', '🌙', 'Arabic'], ['social', '🌍', 'Social Studies'], ['science', '🔬', 'Science'], ['english', '📘', 'English'], ['german', '📙', 'German']];
 
 // ---------- auth ----------
 async function boot() {
@@ -50,8 +61,11 @@ async function boot() {
   }
   const me = await DB.whoami();
   if (!me) return renderLogin();
+  if (!me.role) return renderCreateFamily();   // signed up, but no family yet
   if (me.role !== 'parent') { await DB.signOut(); return renderLogin(`"${me.name}" is not a parent account.`); }
-  family = await DB.family(); await loadAll(); await loadProbs(); renderDash(); subscribe(); startChat(); setInterval(loadAll.bind(null, true), 60000);
+  family = await DB.family(); pickKid();
+  if (!kids().length) mTab = 'control';
+  await loadAll(); await loadProbs(); renderDash(); subscribe(); startChat(); setInterval(loadAll.bind(null, true), 60000);
 }
 function localRows() { try { return (JSON.parse(localStorage.getItem('joury_math_y6_t1_v1')) || {}).log?.slice().reverse() || []; } catch { return []; } }
 function renderSetPassword(isInvite, err) {
@@ -69,11 +83,45 @@ function renderSetPassword(isInvite, err) {
     history.replaceState(null, '', location.pathname); boot();
   };
 }
+function renderSignup(err) {
+  $('#root').innerHTML = `<div class="max-w-sm mx-auto mt-16 card p-6"><div class="text-4xl">👨‍👩‍👧</div><h1 class="text-xl font-extrabold mt-2">Create a family account</h1><p class="text-sm text-slate-500 mb-4">You'll be the first parent. After that you can add your children and a co-parent.</p>
+  <form id="su" method="post" action="#" class="flex flex-col gap-3">
+    <input class="inp" name="name" required maxlength="40" placeholder="Your name (e.g. Mom, Dad, Sara's mum)" autocomplete="name">
+    <input class="inp" name="family" maxlength="60" placeholder="Family name (optional)">
+    <input class="inp" type="email" name="email" required placeholder="Email" autocomplete="username">
+    <input class="inp" type="password" name="password" required minlength="8" placeholder="Password (8+ characters)" autocomplete="new-password">
+    ${err ? `<div class="text-sm text-rose-600">${esc(err)}</div>` : ''}<button class="btn bg-indigo-600 text-white">Create account</button></form>
+  <button id="back" type="button" class="text-sm text-indigo-600 font-semibold mt-3">← Back to sign in</button></div>`;
+  $('#back').onclick = () => renderLogin();
+  $('#su').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target), r = await DB.signUp(f.get('email'), f.get('password'));
+    if (r.error) return renderSignup(r.error);
+    if (r.confirm) return renderLogin('Check your email and click the confirmation link, then sign in here to finish creating your family.');
+    try { localStorage.setItem('pending_family', JSON.stringify({ name: f.get('name'), family: f.get('family') })); } catch {}
+    boot();
+  };
+}
+function renderCreateFamily(err) {
+  let pend = {}; try { pend = JSON.parse(localStorage.getItem('pending_family')) || {}; } catch {}
+  $('#root').innerHTML = `<div class="max-w-sm mx-auto mt-16 card p-6"><div class="text-4xl">🏡</div><h1 class="text-xl font-extrabold mt-2">Finish setting up your family</h1><p class="text-sm text-slate-500 mb-4">Signed in as ${esc(DB.me()?.email || '')}.</p>
+  <form id="cf" class="flex flex-col gap-3"><input class="inp" name="name" required maxlength="40" placeholder="Your name" value="${esc(pend.name || '')}"><input class="inp" name="family" maxlength="60" placeholder="Family name (optional)" value="${esc(pend.family || '')}">
+  ${err ? `<div class="text-sm text-rose-600">${esc(err)}</div>` : ''}<button class="btn bg-indigo-600 text-white">Create my family</button></form>
+  <button id="out2" type="button" class="text-sm text-slate-500 mt-3">Sign out</button></div>`;
+  $('#out2').onclick = async () => { await DB.signOut(); location.reload(); };
+  $('#cf').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target), r = await DB.admin('create_family', { parent_name: f.get('name'), family_name: f.get('family') });
+    if (r.error) return renderCreateFamily(r.error);
+    try { localStorage.removeItem('pending_family'); } catch {}
+    toast('🎉 Your family is ready: now add your children'); boot();
+  };
+}
 function renderLogin(err) {
-  $('#root').innerHTML = `<div class="max-w-sm mx-auto mt-24 card p-6"><div class="text-4xl">📊</div><h1 class="text-xl font-extrabold mt-2">Parent Monitor</h1><p class="text-sm text-slate-500 mb-4">Sign in with your parent account (Dad or Mom).</p>
+  $('#root').innerHTML = `<div class="max-w-sm mx-auto mt-24 card p-6"><div class="text-4xl">📊</div><h1 class="text-xl font-extrabold mt-2">Parent Monitor</h1><p class="text-sm text-slate-500 mb-4">Sign in with your parent account.</p>
   <form id="login" method="post" action="#" class="flex flex-col gap-3"><input class="inp" type="email" name="email" placeholder="Email" required autocomplete="username"><input class="inp" type="password" name="password" placeholder="Password" required autocomplete="current-password">
   ${err ? `<div class="text-sm text-rose-600">${esc(err)}</div>` : ''}<button class="btn bg-indigo-600 text-white">Sign in</button></form>
-  <button id="forgot" type="button" class="text-sm text-indigo-600 font-semibold mt-3">Forgot password?</button></div>`;
+  <button id="forgot" type="button" class="text-sm text-indigo-600 font-semibold mt-3">Forgot password?</button>
+  <div class="border-t mt-4 pt-4 text-sm text-slate-600">New here? <button id="signup" type="button" class="font-bold text-indigo-600">Create a family account →</button></div></div>`;
+  $('#signup').onclick = () => renderSignup();
   $('#forgot').onclick = async () => {
     const email = $('#login [name=email]').value.trim(); if (!email) return renderLogin('Type your email first, then tap "Forgot password?".');
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
@@ -91,19 +139,20 @@ function renderLogin(err) {
 // ---------- data ----------
 async function loadAll(quiet) {
   let all = [], from = 0;
-  for (;;) { const { data, error } = await sb.from('attempts').select('*').order('created_at', { ascending: false }).range(from, from + 999); if (error) { console.warn(error); break; } all = all.concat(data); if (data.length < 1000) break; from += 1000; }
+  for (;;) { if (!kidId) break; const { data, error } = await sb.from('attempts').select('*').eq('student_id', kidId).order('created_at', { ascending: false }).range(from, from + 999); if (error) { console.warn(error); break; } all = all.concat(data); if (data.length < 1000) break; from += 1000; }
   rows = all;
-  control = await DB.getControl();
+  control = kidId ? await DB.getControl(kidId) : null;
   const { data: cq } = await sb.from('custom_questions').select('*').order('created_at', { ascending: false }); customQs = cq || [];
-  const [ms, ws] = await Promise.all([sb.from('milestones').select('*').order('points'), sb.from('wishlist').select('*').order('created_at', { ascending: false })]);
+  const [ms, ws] = await Promise.all([sb.from('milestones').select('*').order('points'), (kidId ? sb.from('wishlist').select('*').eq('student_id', kidId) : sb.from('wishlist').select('*').eq('student_id', '00000000-0000-0000-0000-000000000000')).order('created_at', { ascending: false })]);
   milestones = ms.data || []; wishes = ws.data || [];
   if (quiet) renderDash();
 }
 function subscribe() {
-  sb.channel('attempts-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'attempts' }, p => { rows.unshift(p.new); renderDash(p.new.id); })
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'problem_images' }, async p => { if (p.new.source === 'student') { toast('📸 Joury sent a problem for help'); try { new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=').play(); } catch {} } await loadProbs(); drawProbs(); renderDash(); })
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'problem_images' }, async p => { if (p.new.source === 'student' && p.new.ai_status === 'done' && p.old?.ai_status !== 'done') toast('🤖 Joury\'s problem is solved: check the answer in 📷 Problems'); await loadProbs(); drawProbs(); })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'wishlist' }, async () => { const { data } = await sb.from('wishlist').select('*').order('created_at', { ascending: false }); wishes = data || []; renderDash(); })
+  sb.channel('attempts-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'attempts' }, p => { if (p.new.student_id !== kidId) return; rows.unshift(p.new); renderDash(p.new.id); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, async () => { family = await DB.family(); pickKid(); renderDash(); })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'problem_images' }, async p => { if (p.new.source === 'student') { toast('📸 ' + kidName(p.new.student_id) + ' sent a problem for help'); try { new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=').play(); } catch {} } await loadProbs(); drawProbs(); renderDash(); })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'problem_images' }, async p => { if (p.new.source === 'student' && p.new.ai_status === 'done' && p.old?.ai_status !== 'done') toast('🤖 ' + kidName(p.new.student_id) + '\'s problem is solved: check the answer in 📷 Problems'); await loadProbs(); drawProbs(); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'wishlist' }, async () => { if (!kidId) return; const { data } = await sb.from('wishlist').select('*').eq('student_id', kidId).order('created_at', { ascending: false }); wishes = data || []; renderDash(); })
     .subscribe(s => { live = s === 'SUBSCRIBED'; const el = $('#live'); if (el) el.outerHTML = liveBadge(); });
 }
 const liveBadge = () => `<span id="live" class="flex items-center gap-2 text-sm font-semibold ${live ? 'text-emerald-600' : 'text-slate-400'}">${live ? '<span class="live-dot"></span>LIVE' : DB.configured ? '○ connecting…' : '💾 Local demo mode'}</span>`;
@@ -151,7 +200,7 @@ function heatmap(A) {
       <div class="ml-auto text-xs text-slate-400 shrink-0 hidden md:block">${s ? `${s.a} q · ${Math.round(s.t / s.a / 1000)}s avg · ${pct(s.hint, s.a)}% hints` : ''}</div></div>`; }).join('')}</div>`;
 }
 function logTable(newId) {
-  return `<div class="overflow-x-auto max-h-[480px] overflow-y-auto"><table class="w-full text-sm"><thead class="sticky top-0 bg-white"><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Time</th><th class="pr-3 hidden sm:table-cell">Ch</th><th class="pr-3">Question</th><th class="pr-3">Joury</th><th class="pr-3 hidden sm:table-cell">Answer</th><th class="pr-3">Result</th><th class="hidden sm:table-cell">⏱</th></tr></thead><tbody>
+  return `<div class="overflow-x-auto max-h-[480px] overflow-y-auto"><table class="w-full text-sm"><thead class="sticky top-0 bg-white"><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Time</th><th class="pr-3 hidden sm:table-cell">Ch</th><th class="pr-3">Question</th><th class="pr-3">${esc(KN())}</th><th class="pr-3 hidden sm:table-cell">Answer</th><th class="pr-3">Result</th><th class="hidden sm:table-cell">⏱</th></tr></thead><tbody>
   ${rows.slice(0, 150).map(r => { const c = ch(r.chapter); return `<tr class="border-b border-slate-100 ${r.id === newId ? 'flash' : ''}"><td class="py-2 pr-3 whitespace-nowrap text-slate-500">${new Date(r.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td class="pr-3 whitespace-nowrap hidden sm:table-cell">${c.icon} ${c.num}.${(r.lesson ?? 0) + 1}</td><td class="pr-3 max-w-xs">${esc(r.question)}</td><td class="pr-3 font-semibold">${esc(r.user_answer)}</td><td class="pr-3 hidden sm:table-cell">${esc(r.correct_answer)}</td>
     <td class="pr-3 whitespace-nowrap">${['mission', 'bonus'].includes(r.mode) ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-xs">+${r.xp} BONUS</span>` : r.first_try ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-xs">CORRECT</span>' : r.is_correct ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-xs">' + (r.hint_used ? 'WITH HINT' : '2ND TRY') + '</span>' : '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-xs">WRONG</span>'} ${r.mode === 'mock' ? '<span class="text-xs text-slate-400">mock</span>' : r.mode === 'mistakes' ? '<span class="text-xs text-slate-400">review</span>' : ''}</td><td class="text-slate-500 hidden sm:table-cell">${r.time_ms ? Math.round(r.time_ms / 1000) + 's' : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="py-6 text-center text-slate-400">No answers yet</td></tr>'}</tbody></table></div>`;
 }
@@ -159,11 +208,27 @@ const chOpts = (sel, all) => D.CHAPTERS.filter(c => all || true).map(c => `<opti
 function controls() {
   if (!DB.configured) return `<div class="card p-5 text-sm text-slate-500">Remote controls become available after Supabase is connected (see README).</div>`;
   const unl = control?.unlocked || [];
-  return `<div class="grid md:grid-cols-2 gap-4">
+  const fam = `<div class="card p-5 md:col-span-2 border-2 border-indigo-100"><h3 class="font-extrabold mb-1">👨‍👩‍👧 Family</h3><p class="text-xs text-slate-500 mb-3">Each child has their own login, progress and wishlist. Subjects stay off until you switch them on.</p>
+    ${kids().length ? `<div class="flex flex-col gap-3 mb-4">${kids().map(k => `<div class="rounded-2xl border border-slate-200 p-3"><div class="flex flex-wrap items-center gap-3">${Avatar.html(k.avatar, 40)}<div class="flex-1 min-w-[140px]"><div class="font-extrabold">${esc(k.display_name)}</div><div class="text-xs text-slate-500">${esc(k.email || '')}</div></div>
+        <select data-kgrade="${k.user_id}" class="inp w-auto py-1.5 text-sm">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${k.grade === i + 1 ? 'selected' : ''}>Grade ${i + 1}</option>`).join('')}</select>
+        <button data-kpass="${k.user_id}" class="text-xs font-bold text-indigo-600 px-2 py-1">🔑 New password</button><button data-kdel="${k.user_id}" class="text-xs font-bold text-rose-600 px-2 py-1">🗑 Remove</button></div>
+      <div class="flex flex-wrap gap-1.5 mt-2.5">${SUBJECTS.map(([id, ic, nm]) => { const on = (k.subjects || []).includes(id); return `<button data-ksub="${k.user_id}" data-s="${id}" class="px-2.5 py-1.5 rounded-full text-xs font-bold border ${on ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-slate-50 text-slate-500 border-slate-200'}">${ic} ${nm} ${on ? '✓' : '+'}</button>`; }).join('')}</div></div>`).join('')}</div>`
+      : '<div class="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900 mb-4">No children yet: add your first child below. 👇</div>'}
+    <div class="grid md:grid-cols-2 gap-4"><form id="addKidF" class="flex flex-col gap-2 rounded-2xl bg-slate-50 p-3"><div class="font-bold text-sm">➕ Add a child</div>
+      <input name="name" required maxlength="40" class="inp" placeholder="Child's name">
+      <input name="email" required class="inp" placeholder="Login email (can be made up, e.g. sara@family.local)" autocomplete="off">
+      <input name="password" required minlength="6" class="inp" placeholder="Password (6+ characters)" autocomplete="new-password">
+      <select name="grade" class="inp">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i === 5 ? 'selected' : ''}>Grade ${i + 1}</option>`).join('')}</select>
+      <button class="btn bg-indigo-600 text-white text-sm">Create child account</button><div class="text-[11px] text-slate-500">The child signs in on the student app with this email (or just the part before @example.com) and password.</div></form>
+    <form id="addParF" class="flex flex-col gap-2 rounded-2xl bg-slate-50 p-3 self-start"><div class="font-bold text-sm">👥 Add a co-parent</div>
+      <input name="name" required maxlength="40" class="inp" placeholder="Name (e.g. Mom)"><input name="email" type="email" required class="inp" placeholder="Their email"><input name="password" required minlength="6" class="inp" placeholder="Temporary password" autocomplete="new-password">
+      <button class="btn bg-slate-800 text-white text-sm">Create parent account</button><div class="text-[11px] text-slate-500">Parents: ${family.filter(f => f.role === 'parent').map(f => esc(f.display_name)).join(', ')}</div></form></div></div>`;
+  if (!kidId) return `<div class="grid md:grid-cols-2 gap-4">${fam}</div>`;
+  return `<div class="grid md:grid-cols-2 gap-4">${fam}
   <div class="card p-5"><h3 class="font-extrabold mb-3">🎯 Today's mission</h3><form id="focusF" class="flex flex-col gap-3"><select name="ch" class="inp"><option value="">— No mission —</option>${chOpts(control?.focus_chapter)}</select>
-    <input name="note" class="inp" maxlength="140" placeholder="Note for Joury, e.g. Let's master Rounding before dinner!" value="${esc(control?.focus_note || '')}">
+    <input name="note" class="inp" maxlength="140" placeholder="Note for ${esc(KN())}, e.g. Let's master Rounding before dinner!" value="${esc(control?.focus_note || '')}">
     <label class="text-sm font-semibold flex items-center gap-2">Bonus points for finishing one practice round<input name="pts" type="number" min="0" max="10000" step="1" class="inp w-28" value="${control?.mission_points || 0}"></label>
-    ${control?.focus_chapter && control?.mission_points ? `<div class="text-xs text-slate-500">Current mission pays <b>${control.mission_points}</b> points${rows.some(r => r.mode === 'mission' && r.user_answer === control.mission_id) ? ' · <b class="text-emerald-600">✓ Joury completed it</b>' : ' · not completed yet'}</div>` : ''}
+    ${control?.focus_chapter && control?.mission_points ? `<div class="text-xs text-slate-500">Current mission pays <b>${control.mission_points}</b> points${rows.some(r => r.mode === 'mission' && r.user_answer === control.mission_id) ? ' · <b class="text-emerald-600">✓ ' + KN() + ' completed it</b>' : ' · not completed yet'}</div>` : ''}
     <button class="btn bg-amber-500 text-white">Send mission</button></form>
     <h3 class="font-extrabold mt-6 mb-2">🔓 Unlocked chapters</h3><form id="unlockF"><div class="grid grid-cols-2 gap-1 text-sm max-h-56 overflow-y-auto">${D.CHAPTERS.map(c => `<label class="flex items-center gap-2 py-1"><input type="checkbox" name="u" value="${c.id}" ${unl.includes(c.id) ? 'checked' : ''}> ${c.num}. ${esc(c.title)}${D.hasGenerator(c.id) ? '' : ' <span class="text-xs text-slate-400">(custom only)</span>'}</label>`).join('')}</div><button class="btn bg-slate-800 text-white mt-3">Save unlocked chapters</button></form></div>
   <div class="card p-5"><h3 class="font-extrabold mb-3">➕ Push a workbook question</h3><form id="qF" class="flex flex-col gap-3">
@@ -175,25 +240,26 @@ function controls() {
     <input name="s1" class="inp" required placeholder="Step 1 (shown as the hint)"><input name="s2" class="inp" placeholder="Step 2"><input name="s3" class="inp" placeholder="Step 3">
     <div class="grid grid-cols-2 gap-2"><select name="vis" class="inp"><option value="">No diagram</option><option value="numberline">Number line</option><option value="placevalue">Place value table</option><option value="areagrid">Bar model</option></select><input name="vp" class="inp" placeholder="Diagram values"></div>
     <div class="text-xs text-slate-500">Diagram values — number line: <code>min,max,mark</code> (e.g. 4.5,4.6,4.567) · place value: <code>number</code> · bar model: <code>part,part</code></div>
-    <button class="btn bg-indigo-600 text-white">Push to Joury's app</button></form>
+    <button class="btn bg-indigo-600 text-white">Push to ${esc(KN())}'s app</button></form>
     ${customQs.length ? `<h4 class="font-bold mt-5 mb-2 text-sm">Pushed questions (${customQs.filter(q => q.active).length} active)</h4><div class="max-h-48 overflow-y-auto text-sm flex flex-col gap-1">${customQs.map(q => `<div class="flex items-center gap-2 ${q.active ? '' : 'opacity-40'}"><span class="text-xs text-slate-500 shrink-0">Ch ${ch(q.chapter).num}</span>${q.difficulty ? `<span class="text-[11px] shrink-0" title="level">${'⭐'.repeat(q.difficulty)}</span>` : ''}<span class="text-[11px] shrink-0 px-1.5 rounded ${q.source === 'photo-ai' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${q.source === 'photo-ai' ? '🤖 AI' : '👪'}${q.status && q.status !== 'approved' ? ' · ' + q.status : ''}</span><span class="flex-1 truncate">${esc(q.prompt)}</span><button data-qvis="${q.id}" title="${q.visual ? 'Diagram: view / change' : 'Add a diagram'}" class="text-xs font-bold px-2 py-1 rounded ${q.visual ? 'text-emerald-700 bg-emerald-50' : 'text-indigo-600 bg-indigo-50'}">🖼️${q.visual ? ' ✓' : ' +'}</button><button data-toggle="${q.id}" data-active="${q.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${q.active ? 'Hide' : 'Show'}</button></div>`).join('')}</div>` : ''}
   </div>
-  <div class="card p-5 md:col-span-2 border-2 border-rose-200 bg-rose-50/40 flex flex-wrap items-center justify-between gap-4"><div class="flex-1 min-w-[240px]"><h3 class="font-extrabold text-rose-700">🧹 Start fresh (reset Joury's progress)</h3><p class="text-xs text-slate-600 mt-1">Deletes all answers/XP/Star Coins, chat messages, gifts/badges/deductions, wishes, Ask-for-help problems and active mission — and clears Joury's phone cache next time she opens the app.<br><b>Keeps:</b> accounts, avatars, milestones, unlocked chapters, pushed/approved questions and your parent photo library.</p></div><button type="button" id="resetBtn" class="btn bg-rose-600 text-white text-sm shrink-0">🧹 Reset Joury's progress…</button></div></div>`;
+  <div class="card p-5 md:col-span-2 border-2 border-rose-200 bg-rose-50/40 flex flex-wrap items-center justify-between gap-4"><div class="flex-1 min-w-[240px]"><h3 class="font-extrabold text-rose-700">🧹 Start fresh (reset ${esc(KN())}'s progress)</h3><p class="text-xs text-slate-600 mt-1">Deletes ${esc(KN())}'s answers/XP/Star Coins, gifts/badges/deductions and messages they sent, wishes, Ask-for-help problems and active mission, and clears their phone cache next time they open the app.<br><b>Keeps:</b> other children, accounts, avatars, milestones, unlocked chapters and all questions.</p></div><button type="button" id="resetBtn" class="btn bg-rose-600 text-white text-sm shrink-0">🧹 Reset ${esc(KN())}'s progress…</button></div></div>`;
 }
 
 function renderDash(newId) {
   const A = analytics(), open = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && $('#ctrl')?.contains(document.activeElement);
-  const html = `<header class="flex flex-wrap items-center justify-between gap-3 mb-4"><div><div class="flex items-center gap-3">${(() => { const j = family.find(f => f.role === 'student'); return j ? `<span title="${esc(j.display_name)}">${Avatar.html(j.avatar, 52)}</span>` : ''; })()}<h1 class="text-xl sm:text-2xl font-extrabold leading-tight">Joury's Math Monitor</h1></div><div class="text-sm text-slate-500">Last active ${ago(A.last)}${DB.me() ? ` · signed in as <button id="myAv" class="inline-flex items-center gap-1 align-middle font-bold text-indigo-600" title="Change my avatar">${Avatar.html(DB.me().avatar, 24)} ${esc(DB.me().name)} ✏️</button>` : ''}${control?.updated_by ? ` · settings last changed by ${esc(control.updated_by)}` : ''}</div></div>
+  const html = `<header class="flex flex-wrap items-center justify-between gap-3 mb-4"><div><div class="flex items-center gap-3">${K() ? `<span title="${esc(KN())}">${Avatar.html(K().avatar, 52)}</span>` : '<span class="text-4xl">👨‍👩‍👧</span>'}<h1 class="text-xl sm:text-2xl font-extrabold leading-tight">${K() ? `${esc(KN())} · Grade ${K().grade || '?'}` : 'Family Learning Monitor'}</h1></div><div class="text-sm text-slate-500">Last active ${ago(A.last)}${DB.me() ? ` · signed in as <button id="myAv" class="inline-flex items-center gap-1 align-middle font-bold text-indigo-600" title="Change my avatar">${Avatar.html(DB.me().avatar, 24)} ${esc(DB.me().name)} ✏️</button>` : ''}${control?.updated_by ? ` · settings last changed by ${esc(control.updated_by)}` : ''}</div></div>
     <div class="flex items-center gap-3">${liveBadge()}<button id="refresh" class="btn bg-white border text-sm px-3" title="Refresh">↻<span class="hidden sm:inline"> Refresh</span></button><button id="csv" class="btn bg-white border text-sm px-3" title="Download CSV">⬇<span class="hidden sm:inline"> CSV</span></button>${DB.configured ? '<button id="out" class="btn bg-white border text-sm">Sign out</button>' : ''}</div></header>
-  ${!DB.configured ? '<div class="card p-4 mb-4 bg-amber-50 border border-amber-200 text-sm"><b>Local demo mode.</b> This shows answers from this browser only. Connect Supabase in <code>config.js</code> to monitor Joury\'s phone remotely (see README).</div>' : ''}
+  ${DB.configured ? kidSwitcher() : ''}
+  ${!DB.configured ? '<div class="card p-4 mb-4 bg-amber-50 border border-amber-200 text-sm"><b>Local demo mode.</b> This shows answers from this browser only. Connect Supabase in <code>config.js</code> to monitor ' + KN() + '\'s phone remotely (see README).</div>' : ''}
   ${tabBar()}
   <div data-pane="overview" class="${pane('overview')}">
   ${helpSummary()}
   <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
     ${kpi('Today', A.todayN, `${A.mins} min · ${A.todayAcc}% first try`, 'text-indigo-600')}${kpi('Total solved', A.total, `${A.ok} correct in the end`)}${kpi('First-try accuracy', pct(A.first, A.total) + '%', 'no hint, first attempt', pct(A.first, A.total) >= 70 ? 'text-emerald-600' : 'text-amber-600')}${kpi('Day streak', '🔥 ' + A.streak, 'days in a row')}${kpi('Solved with hint', A.hintOk, `${A.hintN} used a hint · ${pct(A.hintN, A.total)}% of all`, 'text-amber-600')}${kpi('Mistakes', A.wrong + A.second, `${A.wrong} wrong · ${A.second} right on 2nd try`, 'text-rose-600')}
   </section>
-  ${wishes.filter(w => w.status === 'pending').length ? `<div class="card p-4 mb-3 border-l-4 border-amber-400 bg-amber-50 flex flex-wrap items-center gap-3"><span class="text-2xl">💖</span><div class="flex-1"><b>Joury added ${wishes.filter(w => w.status === 'pending').length} wish${wishes.filter(w => w.status === 'pending').length > 1 ? 'es' : ''}</b>: choose a points goal for each.</div><a href="#rewards" class="btn bg-amber-500 text-white text-sm">Set goals</a></div>` : ''}
-  ${wishes.filter(w => w.status === 'claimed').map(w => `<div class="card p-4 mb-3 border-l-4 border-pink-400 bg-pink-50 flex flex-wrap items-center gap-3"><span class="text-2xl">🎁</span><div class="flex-1"><b>Joury claimed a reward:</b> ${esc(w.title)} (${Number(w.price_egp)} EGP, ${esc(msTitle(w.milestone_id))})</div><a href="#rewards" class="btn bg-pink-500 text-white text-sm">Review</a></div>`).join('')}
+  ${wishes.filter(w => w.status === 'pending').length ? `<div class="card p-4 mb-3 border-l-4 border-amber-400 bg-amber-50 flex flex-wrap items-center gap-3"><span class="text-2xl">💖</span><div class="flex-1"><b>${esc(KN())} added ${wishes.filter(w => w.status === 'pending').length} wish${wishes.filter(w => w.status === 'pending').length > 1 ? 'es' : ''}</b>: choose a points goal for each.</div><a href="#rewards" class="btn bg-amber-500 text-white text-sm">Set goals</a></div>` : ''}
+  ${wishes.filter(w => w.status === 'claimed').map(w => `<div class="card p-4 mb-3 border-l-4 border-pink-400 bg-pink-50 flex flex-wrap items-center gap-3"><span class="text-2xl">🎁</span><div class="flex-1"><b>${esc(KN())} claimed a reward:</b> ${esc(w.title)} (${Number(w.price_egp)} EGP, ${esc(msTitle(w.milestone_id))})</div><a href="#rewards" class="btn bg-pink-500 text-white text-sm">Review</a></div>`).join('')}
   ${A.weak.length ? `<section class="card p-4 mb-4 border-l-4 border-rose-400"><h2 class="font-extrabold mb-2">⚠️ Needs attention</h2><div class="flex flex-wrap gap-2">${A.weak.slice(0, 8).map(w => `<span class="text-sm bg-rose-50 text-rose-800 px-3 py-1.5 rounded-lg"><b>Ch ${ch(w.cid).num}</b> ${esc(ch(w.cid).lessons[w.li] || '')} — ${w.p}% (${w.a} tries)</span>`).join('')}</div></section>` : ''}
   <section class="card p-4 sm:p-5 mb-4"><h2 class="font-extrabold mb-3">Last 14 days</h2>${chart14(rows.filter(r => !['mission', 'bonus'].includes(r.mode)))}</section>
   </div>
@@ -210,9 +276,14 @@ function renderDash(newId) {
 }
 let mTab = (() => { try { return localStorage.getItem('monitor_tab') || 'overview'; } catch { return 'overview'; } })();
 const pane = t => (mTab === t ? '' : 'hidden');
+function kidSwitcher() {
+  const list = kids();
+  return `<div class="flex items-center gap-2 overflow-x-auto pb-1 mb-3">${list.map(k => `<button data-kid="${k.user_id}" class="shrink-0 flex items-center gap-2 pl-1 pr-3 py-1 rounded-full border-2 ${k.user_id === kidId ? 'border-indigo-500 bg-indigo-50' : 'border-transparent bg-white'}">${Avatar.html(k.avatar, 30)}<span class="text-sm font-bold">${esc(k.display_name)}</span><span class="text-[11px] text-slate-400">G${k.grade || '?'}</span></button>`).join('')}
+    <button data-addkid class="shrink-0 px-3 py-2 rounded-full bg-white border-2 border-dashed border-slate-300 text-sm font-bold text-slate-500">➕ Add child</button></div>`;
+}
 function tabBar() {
   const due = wishes.filter(w => ['pending', 'claimed'].includes(w.status)).length, weak = analytics().weak.length;
-  const T = [['overview', '📊', 'Overview'], ['mastery', '🧠', 'Mastery', weak], ['activity', '📝', 'Activity'], ['rewards', '🎁', 'Rewards', due], ['problems', '📷', 'Problems', probs.filter(x => x.status === 'new' && x.source !== 'student').length + probs.filter(x => x.source === 'student' && x.help_status === 'waiting').length + customQs.filter(q => q.status === 'review').length], ['control', '⚙️', 'Controls']];
+  const T = [['overview', '📊', 'Overview'], ['mastery', '🧠', 'Mastery', weak], ['activity', '📝', 'Activity'], ['rewards', '🎁', 'Rewards', due], ['problems', '📷', 'Problems', probs.filter(x => x.status === 'new' && x.source !== 'student').length + probs.filter(x => x.source === 'student' && x.student_id === kidId && x.help_status === 'waiting').length + customQs.filter(q => q.status === 'review').length], ['control', '⚙️', 'Controls']];
   return `<nav class="sticky top-0 z-30 -mx-3 sm:mx-0 px-3 sm:px-0 py-2 mb-3 bg-slate-100/95 backdrop-blur"><div class="grid grid-cols-6 gap-1 sm:gap-1.5">${T.map(([k, i, l, n]) => `<button data-mtab="${k}" class="relative flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-0.5 sm:px-3 py-2 sm:py-2.5 rounded-xl text-[10px] sm:text-sm font-bold ${mTab === k ? 'bg-indigo-600 text-white shadow' : 'bg-white text-slate-600'}"><span class="text-lg sm:text-base leading-none">${i}</span><span>${l}</span>${n ? `<span class="absolute -top-1.5 -right-1 sm:static min-w-[20px] h-5 px-1 rounded-full ${mTab === k ? 'bg-white text-indigo-700' : 'bg-rose-500 text-white'} text-[11px] grid place-items-center">${n}</span>` : ''}</button>`).join('')}</div></nav>`;
 }
 function showTab(t) {
@@ -241,14 +312,14 @@ function mountProbs() {
 }
 function probsShell() {
   return `<div class="grid lg:grid-cols-3 gap-4">
-  <div class="card p-4 sm:p-5 lg:col-span-1 self-start"><h2 class="font-extrabold mb-1">📷 Add problem photos</h2><p class="text-xs text-slate-500 mb-3">Photograph workbook problems Joury finds hard. Only parents can see them. Use them as a source for new questions.</p>
+  <div class="card p-4 sm:p-5 lg:col-span-1 self-start"><h2 class="font-extrabold mb-1">📷 Add problem photos</h2><p class="text-xs text-slate-500 mb-3">Photograph workbook problems ${esc(KN())} finds hard. Only parents can see them. Use them as a source for new questions.</p>
     <form id="probF" class="flex flex-col gap-2.5">
       <label class="flex flex-col items-center justify-center gap-1 border-2 border-dashed border-indigo-200 rounded-2xl p-5 text-center cursor-pointer hover:bg-indigo-50"><span class="text-4xl">📸</span><span class="font-bold text-indigo-700">Take or choose photos</span><span id="probPick" class="text-xs text-slate-500">You can pick several at once</span><input id="probFile" name="file" type="file" accept="image/*" multiple class="hidden"></label>
       <div class="grid grid-cols-2 gap-2"><select id="probCh" name="ch" class="inp"><option value="">🤖 AI picks chapter</option>${chOpts('')}</select><select id="probL" name="lesson" class="inp"><option value="">🤖 AI picks lesson</option></select></div>
       <textarea name="note" maxlength="500" rows="2" class="inp" placeholder="Note, e.g. She mixes up HCF and LCM"></textarea>
       <label class="flex items-center gap-2 text-sm font-semibold"><input id="probAuto" type="checkbox" checked class="w-5 h-5"> 🤖 Make practice questions with AI</label>
       <button class="btn bg-indigo-600 text-white">Upload</button><div id="probMsg" class="text-sm font-semibold"></div>
-      <p class="text-xs text-slate-500">AI questions wait for your review: Joury only sees them after you approve. Photos go to Google Gemini's free service, so crop out names and faces.</p></form></div>
+      <p class="text-xs text-slate-500">AI questions wait for your review: ${esc(KN())} only sees them after you approve. Photos go to Google Gemini's free service, so crop out names and faces.</p></form></div>
   <div class="lg:col-span-2 flex flex-col gap-4"><div id="helpBox"></div><div id="reviewBox"></div>
   <div class="card p-4 sm:p-5"><div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-extrabold flex-1">Photo library</h2>
       <div class="flex gap-1">${[['all', 'All'], ['new', 'New'], ['used', 'Used']].map(([k, l]) => `<button type="button" data-pf="${k}" class="px-3 py-1.5 rounded-lg text-sm font-bold">${l}</button>`).join('')}</div>
@@ -264,7 +335,7 @@ function drawProbs() {
   probsEl.querySelector('#probGrid').innerHTML = probsErr ? `<div class="text-sm text-rose-600">Photo library is not set up yet: run the latest supabase.sql. (${esc(probsErr)})</div>`
     : list.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">${list.map(x => { const c = x.chapter ? ch(x.chapter) : null;
       return `<button type="button" data-prob="${x.id}" class="text-left rounded-2xl overflow-hidden border border-slate-200 bg-white hover:shadow-md ${x.status === 'used' ? 'opacity-60' : ''}"><div class="aspect-[4/3] bg-slate-100">${probUrls[x.path] ? `<img src="${probUrls[x.path]}" alt="" loading="lazy" class="w-full h-full object-cover">` : ''}</div>
-        <div class="p-2"><div class="flex items-center gap-1 text-xs font-bold">${x.source === 'student' ? '<span class="shrink-0 px-1.5 rounded bg-pink-100 text-pink-700">from Joury</span>' : ''}<span class="truncate flex-1">${c ? `${c.icon} Ch ${c.num}${x.lesson != null ? ' · L' + (x.lesson + 1) : ''}` : 'No chapter'}</span><span class="px-1.5 py-0.5 rounded ${x.status === 'new' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}">${x.status.toUpperCase()}</span></div>
+        <div class="p-2"><div class="flex items-center gap-1 text-xs font-bold">${x.source === 'student' ? '<span class="shrink-0 px-1.5 rounded bg-pink-100 text-pink-700">from ' + esc(kidName(x.student_id)) + '</span>' : ''}<span class="truncate flex-1">${c ? `${c.icon} Ch ${c.num}${x.lesson != null ? ' · L' + (x.lesson + 1) : ''}` : 'No chapter'}</span><span class="px-1.5 py-0.5 rounded ${x.status === 'new' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}">${x.status.toUpperCase()}</span></div>
         ${x.ai_status === 'processing' ? '<div class="text-[11px] font-bold text-indigo-600">🤖 Making questions…</div>' : x.ai_status === 'done' ? '<div class="text-[11px] font-bold text-emerald-600">🤖 Questions made</div>' : x.ai_status === 'error' ? `<div class="text-[11px] font-bold text-rose-600 truncate" title="${esc(x.ai_error || '')}">⚠️ ${esc(x.ai_error || 'AI failed')}</div>` : ''}
         <div class="text-xs text-slate-500 truncate mt-0.5">${esc(x.note || '')}</div><div class="text-[11px] text-slate-400">${new Date(x.created_at).toLocaleDateString()} · ${esc(x.uploaded_by || '')}</div></div></button>`; }).join('')}</div>`
     : '<div class="text-center text-slate-400 py-10"><div class="text-4xl mb-2">🗂️</div>No photos here yet</div>';
@@ -272,7 +343,7 @@ function drawProbs() {
 async function aiGenerate(id) {
   const x = probs.find(p => p.id === id); if (x) { x.ai_status = 'processing'; drawProbs(); }
   toast('🤖 Asking Gemini for questions…');
-  const { data, error } = await sb.functions.invoke('photo-questions', { body: { photo_id: id, chapters: D.CHAPTERS.map(c => ({ id: c.id, title: c.title, lessons: c.lessons })) } });
+  const { data, error } = await sb.functions.invoke('photo-questions', { body: { photo_id: id, grade: K()?.grade || 6, chapters: D.CHAPTERS.map(c => ({ id: c.id, title: c.title, lessons: c.lessons })) } });
   let msg = data?.error || '';
   if (error) { try { msg = (await error.context.json()).error; } catch { msg = /Failed to send|not found|404/i.test(error.message) ? 'The AI function is not deployed yet (see README)' : error.message; } }
   await loadAll(); await loadProbs(); drawProbs(); renderDash();
@@ -283,7 +354,7 @@ async function aiGenerate(id) {
 function visBlock(q, saved = false) {
   const svg = q.visual ? D.renderVisualSVG(q.visual) : '';
   return svg
-    ? `<div class="rounded-xl border border-slate-200 bg-slate-50 p-2"><div class="flex flex-wrap items-center gap-2 mb-1">${saved ? '<span class="text-xs font-semibold flex-1">🖼️ Diagram Joury sees (saved)</span>' : '<label class="flex items-center gap-2 text-xs font-semibold flex-1"><input type="checkbox" name="keepVisual" checked class="w-4 h-4"> 🖼️ Show this diagram to Joury (check it matches the question)</label>'}<button type="button" data-mkvis="${q.id}" class="text-xs font-bold text-indigo-600 px-2 py-1 rounded-lg hover:bg-indigo-50">🔄 Try another diagram</button></div><div class="bg-white rounded-lg p-1">${svg}</div><input type="text" data-visnote="${q.id}" maxlength="200" class="inp text-xs py-1.5 mt-2" placeholder="✏️ Note for the AI (optional), e.g. show the dent on the right side"></div>`
+    ? `<div class="rounded-xl border border-slate-200 bg-slate-50 p-2"><div class="flex flex-wrap items-center gap-2 mb-1">${saved ? '<span class="text-xs font-semibold flex-1">🖼️ Diagram ' + KN() + ' sees (saved)</span>' : '<label class="flex items-center gap-2 text-xs font-semibold flex-1"><input type="checkbox" name="keepVisual" checked class="w-4 h-4"> 🖼️ Show this diagram to ' + KN() + ' (check it matches the question)</label>'}<button type="button" data-mkvis="${q.id}" class="text-xs font-bold text-indigo-600 px-2 py-1 rounded-lg hover:bg-indigo-50">🔄 Try another diagram</button></div><div class="bg-white rounded-lg p-1">${svg}</div><input type="text" data-visnote="${q.id}" maxlength="200" class="inp text-xs py-1.5 mt-2" placeholder="✏️ Note for the AI (optional), e.g. show the dent on the right side"></div>`
     : `<div class="rounded-xl border border-dashed border-slate-300 p-2"><div class="flex items-center gap-2"><span class="text-xs text-slate-500 flex-1">No diagram yet</span><button type="button" data-mkvis="${q.id}" class="btn bg-indigo-50 text-indigo-700 text-xs py-2">🖼️ Make a diagram with AI</button></div><input type="text" data-visnote="${q.id}" maxlength="200" class="inp text-xs py-1.5 mt-2" placeholder="✏️ Note for the AI (optional), e.g. show the dent on the right side"></div>`;
 }
 function wireVis(root) {
@@ -293,7 +364,7 @@ function wireVis(root) {
     b.disabled = true; b.textContent = '⏳ Drawing…';
     const form = b.closest('form'), cur = form ? { prompt: form.querySelector('[name=prompt]')?.value, answer: form.querySelector('[name=answer]')?.value, steps: (form.querySelector('[name=steps]')?.value || '').split('\n').map(x => x.trim()).filter(Boolean) } : {};
     const noteEl = root.querySelector(`[data-visnote="${id}"]`) || document.querySelector(`[data-visnote="${id}"]`), visNote = (noteEl?.value || '').trim();
-    const { data, error } = await sb.functions.invoke('photo-questions', { body: { mode: 'visual', question_id: id, avoid: visNote ? '' : (q.visual?.type || ''), note: visNote, ...cur } });
+    const { data, error } = await sb.functions.invoke('photo-questions', { body: { mode: 'visual', grade: K()?.grade || 6, question_id: id, avoid: visNote ? '' : (q.visual?.type || ''), note: visNote, ...cur } });
     let msg = data?.error || ''; if (error) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
     if (msg) { b.disabled = false; b.textContent = q.visual ? '🔄 Try another diagram' : '🖼️ Make a diagram with AI'; return toast('⚠️ ' + msg); }
     q.visual = data.visual; const host = root.querySelector(`[data-vishost="${id}"]`) || document.querySelector(`[data-vishost="${id}"]`);
@@ -308,7 +379,7 @@ function openQVisual(id) {
     box.innerHTML = `<div class="card p-4 w-full max-w-xl max-h-[92vh] overflow-y-auto"><div class="flex items-start gap-2 mb-2"><div class="flex-1"><div class="text-xs text-slate-500">Ch ${ch(q.chapter).num} · ${q.source === 'photo-ai' ? '🤖 AI' : '👪 parent'}</div><div class="font-bold">${esc(q.prompt)}</div><div class="text-sm text-emerald-700">Answer: ${esc(q.answer)}</div></div><button data-x class="text-2xl px-2">✕</button></div>
       <div data-vishost="${q.id}" data-saved="1">${visBlock(q, true)}</div>
       ${q.visual ? '<button data-rmvis class="btn w-full mt-3 bg-white border border-rose-200 text-rose-600 text-sm">Remove diagram</button>' : ''}
-      <p class="text-xs text-slate-500 mt-2">A new diagram is saved straight away and Joury sees it next time she opens the app.</p></div>`;
+      <p class="text-xs text-slate-500 mt-2">A new diagram is saved straight away and ${esc(KN())} sees it next time she opens the app.</p></div>`;
     wireVis(box);
     box.querySelector('[data-x]').onclick = () => { box.remove(); renderDash(); };
     const rm = box.querySelector('[data-rmvis]');
@@ -317,15 +388,15 @@ function openQVisual(id) {
   box.onclick = e => { if (e.target === box) { box.remove(); renderDash(); } };
   draw(); document.body.appendChild(box);
 }
-// ---------- 📸 Joury's "Ask for help" problems ----------
+// ---------- 📸 the selected child's "Ask for help" problems ----------
 const stars = d => (d ? '⭐'.repeat(d) : '');
 function helpSummary() {
-  const mine = probs.filter(x => x.source === 'student'); if (!mine.length) return '';
+  const mine = probs.filter(x => x.source === 'student' && x.student_id === kidId); if (!mine.length) return '';
   const waiting = mine.filter(x => x.help_status === 'waiting').length, answered = mine.filter(x => x.help_status === 'answered').length;
   const byCh = {}; mine.forEach(x => { if (x.chapter) byCh[x.chapter] = (byCh[x.chapter] || 0) + 1; });
   const byLv = [1, 2, 3].map(l => mine.filter(x => x.difficulty === l).length);
   const top = Object.entries(byCh).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  return `<section class="card p-4 mb-4 ${waiting ? 'border-l-4 border-pink-400' : ''}"><div class="flex flex-wrap items-center gap-3"><span class="text-3xl">📸</span><div class="flex-1 min-w-[180px]"><div class="font-extrabold">Joury's problems</div>
+  return `<section class="card p-4 mb-4 ${waiting ? 'border-l-4 border-pink-400' : ''}"><div class="flex flex-wrap items-center gap-3"><span class="text-3xl">📸</span><div class="flex-1 min-w-[180px]"><div class="font-extrabold">${esc(KN())}'s problems</div>
     <div class="text-sm text-slate-600">${mine.length} sent · <b class="${waiting ? 'text-pink-600' : ''}">${waiting} waiting for you</b> · ${answered} answered</div></div>
     ${waiting ? '<button data-goprob class="btn bg-pink-500 text-white text-sm">Check answers</button>' : ''}</div>
     <div class="flex flex-wrap gap-1.5 mt-3 text-xs">${top.map(([cid, n]) => `<span class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-semibold">${ch(cid).icon} Ch ${ch(cid).num} ${esc(ch(cid).title)} · ${n}</span>`).join('')}
@@ -333,21 +404,21 @@ function helpSummary() {
 }
 function drawHelp() {
   const box = probsEl?.querySelector('#helpBox'); if (!box) return;
-  const list = probs.filter(x => x.source === 'student' && x.help_status === 'waiting');
+  const list = probs.filter(x => x.source === 'student' && x.student_id === kidId && x.help_status === 'waiting');
   if (!list.length) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="card p-4 sm:p-5 border-2 border-pink-200"><h2 class="font-extrabold mb-1">📸 From Joury: check the answer (${list.length})</h2><p class="text-xs text-slate-500 mb-3">The AI read and solved her problem. Check it, fix anything, then approve: only then can Joury see the answer.</p>
+  box.innerHTML = `<div class="card p-4 sm:p-5 border-2 border-pink-200"><h2 class="font-extrabold mb-1">📸 From ${esc(KN())}: check the answer (${list.length})</h2><p class="text-xs text-slate-500 mb-3">The AI read and solved her problem. Check it, fix anything, then approve: only then can ${esc(KN())} see the answer.</p>
     <div class="flex flex-col gap-3">${list.map(x => { const so = sols[x.id] || {}, c = x.chapter ? ch(x.chapter) : null;
       return `<form data-help="${x.id}" class="rounded-2xl border border-slate-200 p-3 flex flex-col gap-2">
         <div class="flex gap-3">${probUrls[x.path] ? `<img src="${probUrls[x.path]}" alt="" class="w-24 h-24 object-cover rounded-xl shrink-0 cursor-pointer" data-prob="${x.id}">` : ''}
-        <div class="flex-1 grid grid-cols-2 gap-2"><div class="col-span-2 text-[11px] font-semibold text-indigo-600">${x.ai_status === 'processing' ? '🤖 AI is solving…' : x.ai_status === 'error' ? `⚠️ ${esc(x.ai_error || 'AI failed')}` : `🤖 ${esc(so.made_by || 'AI')} picked the chapter and level`}${x.note ? ` · Joury: "${esc(x.note)}"` : ''}</div>
+        <div class="flex-1 grid grid-cols-2 gap-2"><div class="col-span-2 text-[11px] font-semibold text-indigo-600">${x.ai_status === 'processing' ? '🤖 AI is solving…' : x.ai_status === 'error' ? `⚠️ ${esc(x.ai_error || 'AI failed')}` : `🤖 ${esc(so.made_by || 'AI')} picked the chapter and level`}${x.note ? ` · ${esc(KN())}: "${esc(x.note)}"` : ''}</div>
           <select name="chapter" class="inp py-1.5 text-sm" data-hch><option value="">Chapter</option>${chOpts(x.chapter || '')}</select>
           <select name="lesson" class="inp py-1.5 text-sm">${(c ? c.lessons : []).map((l, i) => `<option value="${i}" ${i === x.lesson ? 'selected' : ''}>L${i + 1} ${esc(l)}</option>`).join('')}</select>
           <select name="difficulty" class="inp py-1.5 text-sm col-span-2">${[[1, '⭐ Easy'], [2, '⭐⭐ Medium'], [3, '⭐⭐⭐ Challenge']].map(([v, l]) => `<option value="${v}" ${(x.difficulty || 2) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
         <label class="text-xs font-semibold">The problem (as the AI read it)<textarea name="problem" rows="2" class="inp text-sm mt-0.5">${esc(x.problem_text || '')}</textarea></label>
         <label class="text-xs font-semibold">Answer<input name="answer" class="inp text-sm mt-0.5" value="${esc(so.answer || '')}" placeholder="${x.ai_status === 'processing' ? 'AI is working…' : 'Type the answer'}"></label>
-        <label class="text-xs font-semibold">Steps Joury will see (one per line)<textarea name="steps" rows="4" class="inp text-sm mt-0.5">${esc((so.steps || []).join('\n'))}</textarea></label>
+        <label class="text-xs font-semibold">Steps ${esc(KN())} will see (one per line)<textarea name="steps" rows="4" class="inp text-sm mt-0.5">${esc((so.steps || []).join('\n'))}</textarea></label>
         ${so.visual && D.renderVisualSVG(so.visual) ? `<div class="rounded-xl border bg-slate-50 p-2"><label class="flex items-center gap-2 text-xs font-semibold mb-1"><input type="checkbox" name="keepVisual" checked class="w-4 h-4"> 🖼️ Show this diagram with the answer</label><div class="bg-white rounded-lg p-1">${D.renderVisualSVG(so.visual)}</div></div>` : ''}
-        <div class="flex flex-wrap gap-2"><button class="btn bg-emerald-600 text-white text-sm flex-1">✓ Approve: show Joury</button>
+        <div class="flex flex-wrap gap-2"><button class="btn bg-emerald-600 text-white text-sm flex-1">✓ Approve: show ${esc(KN())}</button>
           <button type="button" data-hno class="btn bg-white border border-amber-200 text-amber-700 text-sm">💬 I'll explain myself</button>
           <button type="button" data-hredo class="btn bg-white border text-sm">🔄 Ask AI again</button>
           <button type="button" data-hmore class="btn bg-indigo-50 text-indigo-700 text-sm">🔁 More practice like this</button></div></form>`; }).join('')}</div></div>`;
@@ -363,13 +434,13 @@ function drawHelp() {
       if (a.error) return alert(a.error.message);
       const b = await sb.from('problem_solutions').upsert({ photo_id: id, answer, steps, visual: f.get('keepVisual') ? so.visual : null, status: 'approved', made_by: so.made_by || 'Parent' });
       if (b.error) return alert(b.error.message);
-      toast('✓ Approved: Joury can see the answer now'); reload();
+      toast('✓ Approved: ' + KN() + ' can see the answer now'); reload();
     };
     form.querySelector('[data-hno]').onclick = async () => {
-      const note = prompt('Message for Joury (optional):', "Let's go through this one together tonight 😊"); if (note === null) return;
+      const note = prompt('Message for ' + KN() + ' (optional):', "Let's go through this one together tonight 😊"); if (note === null) return;
       await sb.from('problem_images').update({ help_note: note || null }).eq('id', id);
       const b = await sb.from('problem_solutions').upsert({ photo_id: id, status: 'rejected', answer: so.answer || null, steps: so.steps || null, made_by: so.made_by || 'Parent' });
-      if (b.error) return alert(b.error.message); toast('Joury will see your message'); reload();
+      if (b.error) return alert(b.error.message); toast('' + KN() + ' will see your message'); reload();
     };
     form.querySelector('[data-hredo]').onclick = async e => {
       e.target.disabled = true; e.target.textContent = '⏳ Solving…';
@@ -384,7 +455,7 @@ function drawReview() {
   const box = probsEl?.querySelector('#reviewBox'); if (!box) return;
   const list = customQs.filter(q => q.status === 'review');
   if (!list.length) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="card p-4 sm:p-5 border-2 border-indigo-200"><h2 class="font-extrabold mb-1">🤖 Waiting for your review (${list.length})</h2><p class="text-xs text-slate-500 mb-3">Check each answer. Edit anything, then approve. Joury only sees approved questions.</p>
+  box.innerHTML = `<div class="card p-4 sm:p-5 border-2 border-indigo-200"><h2 class="font-extrabold mb-1">🤖 Waiting for your review (${list.length})</h2><p class="text-xs text-slate-500 mb-3">Check each answer. Edit anything, then approve. ${esc(KN())} only sees approved questions.</p>
     <div class="flex flex-col gap-3">${list.map(q => { const c = ch(q.chapter), ph = probs.find(p => p.id === q.photo_id);
       return `<form data-rv="${q.id}" class="rounded-2xl border border-slate-200 p-3 flex flex-col gap-2">
         <div class="flex gap-3">${ph && probUrls[ph.path] ? `<img src="${probUrls[ph.path]}" alt="" class="w-16 h-16 object-cover rounded-xl shrink-0 cursor-pointer" data-prob="${ph.id}">` : ''}
@@ -405,7 +476,7 @@ function drawReview() {
       let options = null; if (q.type === 'mcq') { options = [...new Set(String(f.get('options') || '').split(',').map(s => s.trim()).filter(Boolean))]; if (!options.includes(answer)) return alert('The choices must include the correct answer.'); if (options.length < 2) return alert('Add at least 2 choices.'); }
       const steps = String(f.get('steps') || '').split('\n').map(s => s.trim()).filter(Boolean);
       const { error } = await sb.from('custom_questions').update({ chapter: f.get('chapter'), lesson: +f.get('lesson'), prompt: String(f.get('prompt')).trim(), answer, options, steps, difficulty: +f.get('difficulty') || 2, visual: f.get('keepVisual') ? q.visual : null, status: 'approved', active: true }).eq('id', id);
-      if (error) return alert(error.message); toast('✓ Approved: Joury will get it next time she opens the app'); await loadAll(); drawProbs(); renderDash();
+      if (error) return alert(error.message); toast('✓ Approved: ' + KN() + ' will get it next time she opens the app'); await loadAll(); drawProbs(); renderDash();
     };
     form.querySelector('[data-rvno]').onclick = async () => { const { error } = await sb.from('custom_questions').update({ status: 'rejected', active: false }).eq('id', id); if (error) return alert(error.message); toast('Rejected'); await loadAll(); drawProbs(); renderDash(); };
   });
@@ -491,8 +562,8 @@ function fabBadge() { const n = Chat.unread(DB.me().id).length, f = $('#chatFab'
 function openChat() {
   chatOpen = true; let p = $('#chatPanel');
   if (!p) { p = document.createElement('div'); p.id = 'chatPanel'; p.className = 'fixed inset-y-0 right-0 z-50 w-full max-w-md bg-slate-50 shadow-2xl flex flex-col'; document.body.appendChild(p); }
-  const j = Object.values(Chat.family()).find(f => f.role === 'student');
-  p.innerHTML = `<div class="flex items-center gap-3 p-4 bg-white border-b">${j ? Avatar.html(j.avatar, 40) : ''}<div class="flex-1"><div class="font-extrabold">Family chat</div><div class="text-xs text-slate-500">Joury, Mom & Dad</div></div><button id="chatX" class="text-2xl px-2">✕</button></div>
+  const j = K();
+  p.innerHTML = `<div class="flex items-center gap-3 p-4 bg-white border-b">${j ? Avatar.html(j.avatar, 40) : ''}<div class="flex-1"><div class="font-extrabold">Family chat</div><div class="text-xs text-slate-500 truncate">${family.map(f => esc(f.display_name)).join(', ')} · gifts go to <b>${esc(KN())}</b></div></div><button id="chatX" class="text-2xl px-2">✕</button></div>
     <div id="mthread" class="flex-1 overflow-y-auto px-3 py-2"></div>
     <div class="bg-white border-t p-3"><div class="flex gap-1 mb-2">${[['text', '💬 Message'], ['gift', '🎁 Gift'], ['badge', '🏅 Badge'], ['deduct', '➖ Deduct']].map(([k, l]) => `<button data-tab="${k}" class="flex-1 py-2 rounded-xl text-sm font-bold ${chatTab === k ? 'bg-indigo-600 text-white' : 'bg-slate-100'}">${l}</button>`).join('')}</div>
     <form id="chatF" class="flex flex-col gap-2">${composer()}</form></div>`;
@@ -504,25 +575,26 @@ function openChat() {
   drawThread(true); Chat.markRead(Chat.unread(DB.me().id).map(m => m.id)); fabBadge();
 }
 function composer() {
-  if (chatTab === 'deduct') { const bal = (rows.reduce((s, r) => s + (r.xp || 0), 0) + Chat.giftsTotal()) - wishes.filter(w => ['claimed', 'approved', 'delivered'].includes(w.status)).reduce((s, w) => s + (milestones.find(m => m.id === w.milestone_id)?.points || 0), 0);
+  if (chatTab === 'deduct') { const bal = (rows.reduce((s, r) => s + (r.xp || 0), 0) + Chat.giftsTotal(kidId)) - wishes.filter(w => ['claimed', 'approved', 'delivered'].includes(w.status)).reduce((s, w) => s + (milestones.find(m => m.id === w.milestone_id)?.points || 0), 0);
     return `<div class="flex items-center gap-2"><span class="text-3xl">➖</span><input name="pts" type="number" min="1" max="${Math.max(1, Math.min(5000, bal))}" step="1" required class="inp" placeholder="Points to take away"></div>
     <input name="body" maxlength="500" required class="inp" placeholder="Reason (required), e.g. Skipped practice today">
     <button class="btn bg-rose-600 text-white">Deduct points</button>
-    <div class="text-xs text-slate-500">Joury has <b>${bal}</b> points to spend. She sees the deduction and the reason in the chat.</div>`; }
+    <div class="text-xs text-slate-500">${esc(KN())} has <b>${bal}</b> points to spend. She sees the deduction and the reason in the chat.</div>`; }
   if (chatTab === 'gift') return `<div class="flex items-center gap-2"><span class="text-3xl">🎁</span><input name="pts" type="number" min="1" max="5000" step="1" required class="inp" placeholder="Points, e.g. 50"></div>
     <input name="body" maxlength="500" class="inp" placeholder="Note, e.g. For working so hard today!"><button class="btn bg-amber-500 text-white">Send gift</button>
-    <div class="text-xs text-slate-500">Gift points are added to Joury's wishlist balance straight away.</div>`;
+    <div class="text-xs text-slate-500">Gift points are added to ${esc(KN())}'s wishlist balance straight away.</div>`;
   if (chatTab === 'badge') return `<div class="grid grid-cols-6 gap-1.5">${Chat.BADGES.map(([i, t], k) => `<button type="button" data-bp="${k}" title="${esc(t)}" class="text-2xl aspect-square rounded-xl bg-slate-100 ring-indigo-500 ${k === badgePick ? 'ring-4' : ''}">${i}</button>`).join('')}</div>
     <input name="title" maxlength="40" required class="inp" value="${esc(Chat.BADGES[badgePick][1])}" placeholder="Badge title">
     <input name="body" maxlength="500" class="inp" placeholder="Note, e.g. You finished all of Rounding!"><button class="btn bg-indigo-600 text-white">Award badge</button>`;
   return `<div class="flex gap-1.5 overflow-x-auto pb-1">${Chat.STICKERS.map(s => `<button type="button" data-stk="${s}" class="text-2xl w-11 h-11 shrink-0 rounded-xl bg-slate-100 hover:bg-indigo-100" title="Send ${s}">${s}</button>`).join('')}</div>
-    <div class="flex gap-2"><input name="body" maxlength="500" required autocomplete="off" class="inp" placeholder="Message to Joury…"><button class="btn bg-indigo-600 text-white">Send</button></div>`;
+    <div class="flex gap-2"><input name="body" maxlength="500" required autocomplete="off" class="inp" placeholder="Message to ${esc(KN())}…"><button class="btn bg-indigo-600 text-white">Send</button></div>`;
 }
 async function sendChat(e) {
   e.preventDefault(); const f = new FormData(e.target), body = String(f.get('body') || '').trim() || null;
-  const row = chatTab === 'deduct' ? { kind: 'deduct', gift_points: -Math.abs(+f.get('pts')), body } : chatTab === 'gift' ? { kind: 'gift', gift_points: +f.get('pts'), body } : chatTab === 'badge' ? { kind: 'badge', badge: { icon: Chat.BADGES[badgePick][0], title: String(f.get('title')).trim() }, body } : { kind: 'text', body };
-  if (chatTab === 'gift' && !confirm(`Send Joury ${row.gift_points} gift points?`)) return;
-  if (chatTab === 'deduct' && !confirm(`Take ${-row.gift_points} points away from Joury?\nReason: ${body}`)) return;
+  if (chatTab !== 'text' && !kidId) return alert('Add a child first.');
+  const row = chatTab === 'deduct' ? { kind: 'deduct', gift_points: -Math.abs(+f.get('pts')), body, to_student: kidId } : chatTab === 'gift' ? { kind: 'gift', gift_points: +f.get('pts'), body, to_student: kidId } : chatTab === 'badge' ? { kind: 'badge', to_student: kidId, badge: { icon: Chat.BADGES[badgePick][0], title: String(f.get('title')).trim() }, body } : { kind: 'text', body };
+  if (chatTab === 'gift' && !confirm(`Send ${esc(KN())} ${row.gift_points} gift points?`)) return;
+  if (chatTab === 'deduct' && !confirm(`Take ${-row.gift_points} points away from ${esc(KN())}?\nReason: ${body}`)) return;
   const err = await Chat.send(row); if (err) return alert(err.message);
   e.target.reset(); if (chatTab !== 'text') { chatTab = 'text'; openChat(); toast(row.kind === 'gift' ? 'Gift sent 🎁' : row.kind === 'deduct' ? 'Points deducted' : 'Badge awarded 🏅'); }
 }
@@ -530,6 +602,8 @@ function drawThread(force) { const t = $('#mthread'); if (!t) return; const atBo
 function closeChat() { chatOpen = false; $('#chatPanel')?.remove(); }
 
 function wireTop() {
+  document.querySelectorAll('[data-kid]').forEach(b => b.onclick = async () => { pickKid(b.dataset.kid); await loadAll(); renderDash(); if (typeof drawProbs === 'function') drawProbs(); if (chatOn) { drawThread(); fabBadge(); } });
+  document.querySelectorAll('[data-addkid]').forEach(b => b.onclick = () => { showTab('control'); setTimeout(() => $('#addKidF [name=name]')?.focus(), 50); });
   document.querySelectorAll('[data-goprob]').forEach(b => b.onclick = () => showTab('problems'));
   document.querySelectorAll('[data-mtab]').forEach(b => b.onclick = () => showTab(b.dataset.mtab));
   if ($('#myAv')) $('#myAv').onclick = openAvatar;
@@ -538,8 +612,24 @@ function wireTop() {
   if ($('#out')) $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
 }
 function lessonOpts() { const c = ch($('#qCh').value); $('#qL').innerHTML = c.lessons.map((l, i) => `<option value="${i}">L${i + 1} ${esc(l)}</option>`).join(''); }
+function wireFamily() {
+  const reloadFam = async (msg) => { family = await DB.family(); pickKid(); if (msg) toast(msg); await loadAll(); renderDash(); };
+  const f1 = $('#addKidF'); if (f1) f1.onsubmit = async e => { e.preventDefault(); const d = new FormData(f1); const btn = f1.querySelector('button'); btn.disabled = true; btn.textContent = '⏳ Creating…';
+    const r = await DB.admin('add_kid', { name: d.get('name'), email: d.get('email'), password: d.get('password'), grade: +d.get('grade') });
+    btn.disabled = false; btn.textContent = 'Create child account'; if (r.error) return alert(r.error);
+    pickKid(r.user_id); reloadFam(`🎉 Account created for ${d.get('name')}: now switch on their subjects`); };
+  const f2 = $('#addParF'); if (f2) f2.onsubmit = async e => { e.preventDefault(); const d = new FormData(f2); const r = await DB.admin('add_parent', { name: d.get('name'), email: d.get('email'), password: d.get('password') }); if (r.error) return alert(r.error); reloadFam('👥 Co-parent account created'); };
+  document.querySelectorAll('[data-ksub]').forEach(b => b.onclick = async () => { const k = family.find(f => f.user_id === b.dataset.ksub), cur = new Set(k.subjects || []); cur.has(b.dataset.s) ? cur.delete(b.dataset.s) : cur.add(b.dataset.s);
+    const { error } = await sb.rpc('set_kid', { p_kid: k.user_id, p_subjects: [...cur] }); if (error) return alert(error.message); reloadFam(`${SUBJECTS.find(x => x[0] === b.dataset.s)[2]} ${cur.has(b.dataset.s) ? 'switched on' : 'switched off'} for ${k.display_name}`); });
+  document.querySelectorAll('[data-kgrade]').forEach(sel => sel.onchange = async () => { const { error } = await sb.rpc('set_kid', { p_kid: sel.dataset.kgrade, p_grade: +sel.value }); if (error) return alert(error.message); reloadFam('Grade updated'); });
+  document.querySelectorAll('[data-kpass]').forEach(b => b.onclick = async () => { const pw = prompt(`New password for ${kidName(b.dataset.kpass)} (6+ characters):`); if (!pw) return; const r = await DB.admin('set_password', { kid: b.dataset.kpass, password: pw }); if (r.error) return alert(r.error); toast('🔑 Password changed'); });
+  document.querySelectorAll('[data-kdel]').forEach(b => b.onclick = async () => { const nm = kidName(b.dataset.kdel); const ok = prompt(`This permanently deletes ${nm}'s account, answers, wishes and photos.\nType ${nm.toUpperCase()} to confirm:`); if ((ok || '').trim().toUpperCase() !== nm.toUpperCase()) return;
+    const r = await DB.admin('remove_kid', { kid: b.dataset.kdel }); if (r.error) return alert(r.error); if (kidId === b.dataset.kdel) kidId = ''; reloadFam(`${nm}'s account was removed`); });
+}
 function wireForms() {
   if (!DB.configured) return;
+  wireFamily();
+  if (!kidId) return;
   wireRewards();
   lessonOpts(); $('#qCh').onchange = lessonOpts;
   $('#qType').onchange = e => $('#optsBox').classList.toggle('hidden', e.target.value !== 'mcq');
@@ -567,14 +657,14 @@ function goalPicker(w) {
 const msTitle = id => milestones.find(m => m.id === id)?.title || '?';
 function rewardsPanel() {
   if (!DB.configured) return '';
-  const earned = rows.reduce((s, r) => s + (r.xp || 0), 0) + (chatOn ? Chat.giftsTotal() : 0), spent = wishes.filter(w => ['claimed', 'approved', 'delivered'].includes(w.status)).reduce((s, w) => s + (milestones.find(m => m.id === w.milestone_id)?.points || 0), 0);
+  const earned = rows.reduce((s, r) => s + (r.xp || 0), 0) + (chatOn ? Chat.giftsTotal(kidId) : 0), spent = wishes.filter(w => ['claimed', 'approved', 'delivered'].includes(w.status)).reduce((s, w) => s + (milestones.find(m => m.id === w.milestone_id)?.points || 0), 0);
   const badge = { pending: 'bg-amber-100 text-amber-700', wished: 'bg-slate-100 text-slate-600', claimed: 'bg-pink-100 text-pink-700', approved: 'bg-emerald-100 text-emerald-700', delivered: 'bg-indigo-100 text-indigo-700', rejected: 'bg-rose-100 text-rose-700' };
   return `<h2 class="font-extrabold text-lg mb-3">🎁 Rewards</h2><div class="grid md:grid-cols-5 gap-4">
   <div class="card p-5 md:col-span-2"><div class="flex justify-between text-sm mb-3"><span>Points earned <b>${earned}</b></span><span>Spent <b>${spent}</b></span><span>Balance <b class="text-pink-600">${earned - spent}</b></span></div>
     <h3 class="font-extrabold mb-2">Milestones</h3><div class="flex flex-col gap-2 mb-4">${milestones.map(m => `<div class="flex items-center gap-2 text-sm ${m.active ? '' : 'opacity-40'}"><span class="flex-1"><b>${esc(m.title)}</b> · ${m.points} pts · max ${m.max_egp} EGP</span><button data-ms-toggle="${m.id}" data-active="${m.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${m.active ? 'Hide' : 'Show'}</button><button data-ms-del="${m.id}" class="text-xs font-bold text-rose-600 px-2 py-1">Delete</button></div>`).join('') || '<div class="text-sm text-slate-400">No milestones yet</div>'}</div>
     <form id="msF" class="grid grid-cols-3 gap-2"><input name="title" class="inp col-span-3" required maxlength="40" placeholder="Name, e.g. 🥈 Silver"><input name="points" class="inp" required type="number" min="1" placeholder="Points"><input name="egp" class="inp" required type="number" min="1" placeholder="Max EGP"><button class="btn bg-pink-500 text-white">Add</button></form>
-    <div class="text-xs text-slate-500 mt-2">Joury adds wishes with a price; you then pick a milestone. Only milestones whose EGP value covers the price can be chosen (enforced by the database).</div></div>
-  <div class="card p-5 md:col-span-3"><h3 class="font-extrabold mb-2">Joury's wishlist</h3><div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-2">Wish</th><th class="pr-2">Price</th><th class="pr-2">Milestone</th><th class="pr-2">Status</th><th></th></tr></thead><tbody>
+    <div class="text-xs text-slate-500 mt-2">${esc(KN())} adds wishes with a price; you then pick a milestone. Only milestones whose EGP value covers the price can be chosen (enforced by the database).</div></div>
+  <div class="card p-5 md:col-span-3"><h3 class="font-extrabold mb-2">${esc(KN())}'s wishlist</h3><div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-2">Wish</th><th class="pr-2">Price</th><th class="pr-2">Milestone</th><th class="pr-2">Status</th><th></th></tr></thead><tbody>
     ${wishes.map(w => `<tr class="border-b border-slate-100"><td class="py-2 pr-2">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</td><td class="pr-2 whitespace-nowrap">${Number(w.price_egp)} EGP</td><td class="pr-2">${['pending', 'wished'].includes(w.status) ? goalPicker(w) : esc(w.milestone_id ? msTitle(w.milestone_id) : '—')}</td><td class="pr-2"><span class="px-2 py-0.5 rounded text-xs font-bold ${badge[w.status]}">${w.status.toUpperCase()}</span>${w.updated_by && !['pending', 'wished', 'claimed'].includes(w.status) ? `<div class="text-xs text-slate-400 mt-0.5 flex items-center gap-1">by ${(() => { const f = family.find(x => x.display_name === w.updated_by); return f ? Avatar.html(f.avatar, 16) : ''; })()} ${esc(w.updated_by)}</div>` : ''}</td>
       <td class="whitespace-nowrap text-right">${w.status === 'pending' ? `<button data-wish="${w.id}" data-to="rejected" class="text-xs font-bold text-rose-600 px-2 py-1">Reject</button>` : w.status === 'claimed' ? `<button data-wish="${w.id}" data-to="approved" class="text-xs font-bold text-emerald-600 px-2 py-1">Approve</button><button data-wish="${w.id}" data-to="rejected" class="text-xs font-bold text-rose-600 px-2 py-1">Reject</button>` : w.status === 'approved' ? `<button data-wish="${w.id}" data-to="delivered" class="text-xs font-bold text-indigo-600 px-2 py-1">Mark delivered</button>` : w.status === 'rejected' ? `<button data-wish="${w.id}" data-to="${w.milestone_id ? 'wished' : 'pending'}" class="text-xs font-bold text-slate-500 px-2 py-1">Reopen</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">No wishes yet</td></tr>'}
   </tbody></table></div><div class="text-xs text-slate-500 mt-2">Points are deducted when she claims. Rejecting returns her points. To take points away, use 💬 chat → ➖ Deduct.</div></div></div>`;
@@ -587,11 +677,11 @@ function wireRewards() {
   document.querySelectorAll('[data-goal]').forEach(s => s.onchange = async () => {
     if (!s.value) return;
     const { error } = await sb.from('wishlist').update({ milestone_id: +s.value, status: 'wished' }).eq('id', s.dataset.goal);
-    if (error) return alert(error.message); toast('Goal set ✓ Joury can now see it'); await loadAll(); renderDash();
+    if (error) return alert(error.message); toast('Goal set ✓ ' + KN() + ' can now see it'); await loadAll(); renderDash();
   });
   document.querySelectorAll('[data-wish]').forEach(b => b.onclick = async () => {
     const patch = { status: b.dataset.to };
-    if (b.dataset.to === 'rejected') { const n = prompt('Optional note for Joury (e.g. "Let\'s pick something else")'); if (n === null) return; patch.parent_note = n || null; }
+    if (b.dataset.to === 'rejected') { const n = prompt('Optional note for ' + KN() + ' (e.g. "Let\'s pick something else")'); if (n === null) return; patch.parent_note = n || null; }
     if (b.dataset.to === 'approved') patch.parent_note = 'Well done! 🎉';
     const { error } = await sb.from('wishlist').update(patch).eq('id', b.dataset.wish); if (error) return alert(error.message); toast('Updated ✓'); await loadAll(); renderDash();
   });
@@ -599,35 +689,36 @@ function wireRewards() {
 function pvCfg(n) { const tmp = { ...D }; const q = { type: 'placevalue' }; const s = String(n).replace(/,/g, ''); const [i, d = ''] = s.split('.'); const INT = ['O', 'T', 'H', 'Th', 'TTh', 'HTh', 'M', 'TM', 'HM', 'B', 'TB', 'HB'], DEC = ['t', 'h', 'th'];
   const cols = INT.slice(0, i.length).reverse().concat(d ? ['•'] : [], DEC.slice(0, d.length)); return { cols, rows: [i.split('').concat(d ? ['•'] : [], d.split(''))] }; }
 async function resetProgress() {
-  const ok = prompt('Type RESET to delete:\n• All answers, XP & Star Coins\n• All chat messages, gifts, badges & deductions\n• All wishes\n• All Ask-for-help problems\n• Active mission\n\nKEPT: accounts, avatars, milestones, unlocked chapters, pushed/approved questions & parent photo library.');
+  if (!kidId) return;
+  const ok = prompt(`Type RESET to delete ${KN()}'s:\n• answers, XP & Star Coins\n• gifts, badges, deductions and messages they sent\n• wishes\n• Ask-for-help problems\n• active mission\n\nOther children, accounts, milestones and questions are kept.`);
   if ((ok || '').trim().toUpperCase() !== 'RESET') return;
   const btn = $('#resetBtn'); if (btn) { btn.disabled = true; btn.textContent = '⏳ Resetting…'; }
   try {
-    let { data: sp, error: pe } = await sb.from('problem_images').select('id, path').or('source.eq.student,path.like.student/%');
-    if (pe) ({ data: sp } = await sb.from('problem_images').select('id, path').like('path', 'student/%'));
+    const { data: sp } = await sb.from('problem_images').select('id, path').eq('student_id', kidId);
     const ids = (sp || []).map(x => x.id), paths = (sp || []).map(x => x.path).filter(Boolean);
     for (let i = 0; i < paths.length; i += 100) await sb.storage.from('problems').remove(paths.slice(i, i + 100));
-    await sb.from('custom_questions').delete().neq('status', 'approved');
-    await sb.from('problem_solutions').delete().gte('photo_id', 0);
-    if (ids.length) await sb.from('problem_images').delete().in('id', ids);
+    if (ids.length) { await sb.from('problem_solutions').delete().in('photo_id', ids); await sb.from('problem_images').delete().in('id', ids); }
     const [wR, mR, aR, cR] = await Promise.all([
-      sb.from('wishlist').delete().gte('id', 0),
-      sb.from('messages').delete().gte('id', 0),
-      sb.from('attempts').delete().gte('id', 0),
-      sb.from('control').update({ focus_chapter: null, focus_note: null, mission_points: 0, mission_id: 'r' + Date.now() + ':', updated_at: new Date().toISOString() }).eq('id', 1),
+      sb.from('wishlist').delete().eq('student_id', kidId),
+      sb.from('messages').delete().or(`to_student.eq.${kidId},sender_id.eq.${kidId}`),
+      sb.from('attempts').delete().eq('student_id', kidId),
+      sb.from('kid_control').update({ focus_chapter: null, focus_note: null, mission_points: 0, mission_id: 'r' + Date.now() + ':' }).eq('student_id', kidId),
     ]);
     const err = wR.error || mR.error || aR.error || cR.error;
     if (err) throw err;
-    try { localStorage.removeItem('joury_math_y6_t1_v1'); localStorage.removeItem('joury_sync_queue_v1'); } catch {}
     if (chatOn) { await Chat.load(); drawThread(true); fabBadge(); }
     await loadAll(); await loadProbs(); probsEl = null; renderDash();
     toast('🧹 Reset complete! Accounts, avatars, milestones, questions & parent photos kept ✓');
   } catch (e) {
-    if (btn) { btn.disabled = false; btn.textContent = "🧹 Reset Joury's progress…"; }
+    if (btn) { btn.disabled = false; btn.textContent = "🧹 Reset " + KN() + "'s progress…"; }
     alert('Reset error: ' + (e.message || e));
   }
 }
-async function save(table, patch, msg) { const { error } = await sb.from(table).update(patch).eq('id', 1); if (error) return alert(error.message); control = await DB.getControl(); toast(msg); renderDash(); }
+async function save(table, patch, msg) {
+  if (!kidId) return alert('Add a child first (Controls → Family).');
+  const { error } = await sb.from('kid_control').update(patch).eq('student_id', kidId); if (error) return alert(error.message);
+  control = await DB.getControl(kidId); toast(msg + ' (' + KN() + ')'); renderDash();
+}
 function toast(m) { const t = document.createElement('div'); t.className = 'fixed bottom-6 right-6 bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg z-50'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2500); }
 
 setInterval(() => { if (!DB.configured) { rows = localRows(); renderDash(); } }, 15000);

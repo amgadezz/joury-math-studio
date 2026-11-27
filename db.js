@@ -36,11 +36,10 @@
       if (!client) return null;
       const { data } = await client.auth.getSession(); const u = data.session?.user; if (!u) { me = null; return null; }
       const cacheKey = storageKey + '-profile';
-      let { data: p, error } = await client.from('profiles').select('role, display_name, avatar, theme').eq('user_id', u.id).maybeSingle();
-      if (error && /column/i.test(error.message || '')) ({ data: p, error } = await client.from('profiles').select('role, display_name').eq('user_id', u.id).maybeSingle()); // before avatar columns exist
-      if (p) { me = { id: u.id, role: p.role, name: p.display_name, avatar: p.avatar, theme: p.theme }; try { localStorage.setItem(cacheKey, JSON.stringify(me)); } catch {} }
+      let { data: p, error } = await client.from('profiles').select('*').eq('user_id', u.id).maybeSingle();
+      if (p) { me = { id: u.id, role: p.role, name: p.display_name, avatar: p.avatar, theme: p.theme, family: p.family_id, grade: p.grade, subjects: p.subjects || [], email: u.email }; try { localStorage.setItem(cacheKey, JSON.stringify(me)); } catch {} }
       else if (error) { try { const c = JSON.parse(localStorage.getItem(cacheKey)); me = c && c.id === u.id ? c : null; } catch { me = null; } }
-      else me = { id: u.id, role: null, name: u.email };
+      else me = { id: u.id, role: null, name: u.email, email: u.email };   // signed in, but no family yet
       return me;
     },
     // "joury" → joury@example.com (STUDENT_EMAIL_DOMAIN in config.js); a full email is used as-is
@@ -51,11 +50,25 @@
       return { me: await DB.whoami() };
     },
     async saveProfile(patch) { if (!client || !me) return null; const { error } = await client.from('profiles').update(patch).eq('user_id', me.id); if (!error) Object.assign(me, patch); return error; },
-    async family() { if (!client) return []; const { data } = await client.from('profiles').select('user_id, role, display_name, avatar'); return data || []; },
-    async signOut() { me = null; try { localStorage.removeItem(storageKey + '-profile'); } catch {} await client.auth.signOut(); },
-    async logAttempt(row) { save([...load(), { student: cfg.STUDENT || 'joury', ...row }]); return flush(); },
+    async family() { if (!client) return []; const { data } = await client.from('profiles').select('user_id, role, display_name, avatar, grade, subjects, email').order('display_name'); return data || []; },
+    // new family: sign up, then the server creates the family with this person as its first parent
+    async signUp(email, password) {
+      const { data, error } = await client.auth.signUp({ email: String(email).trim().toLowerCase(), password });
+      if (error) return { error: /signups? (are )?not allowed|disabled/i.test(error.message) ? 'New sign-ups are switched off for this site. Ask the site owner to turn on "Allow new users to sign up" in Supabase.' : error.message };
+      if (!data.session) return { confirm: true };   // email confirmation is switched on in Supabase
+      return { ok: true };
+    },
+    // family-admin cloud function (add child / co-parent, set password, remove child, create family)
+    async admin(action, body = {}) {
+      const { data, error } = await client.functions.invoke('family-admin', { body: { action, ...body } });
+      if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch {} if (/Failed to send|not found|404/i.test(msg)) msg = 'The family-admin function is not deployed yet (see README)'; return { error: msg }; }
+      return data || {};
+    },
+    async signOut() { try { await flush(); } catch {} me = null; try { localStorage.removeItem(storageKey + '-profile'); } catch {} await client.auth.signOut(); },
+    async logAttempt(row) { save([...load(), { student: me?.name || 'student', ...row }]); return flush(); },
     flush,
-    async getControl() { if (!client) return null; const { data } = await client.from('control').select('*').eq('id', 1).maybeSingle(); return data; },
+    // this child's settings (mission, unlocked chapters); parents pass the child's id
+    async getControl(kid) { if (!client) return null; const id = kid || me?.id; if (!id) return null; const { data } = await client.from('kid_control').select('*').eq('student_id', id).maybeSingle(); return data; },
     async getRewards() {
       if (!client) return null;
       const [m, w, p] = await Promise.all([
