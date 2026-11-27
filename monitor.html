@@ -12,6 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
 <script src="config.js"></script>
+<script src="avatar.js"></script>
 <script src="app-data.js"></script>
 <script src="app-data-phase2.js"></script>
 <script src="db.js"></script>
@@ -35,7 +36,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const ch = id => D.CHAPTERS.find(c => c.id === id) || { num: '?', title: id, icon: '❔', lessons: [] };
 const pct = (c, a) => a ? Math.round(100 * c / a) : 0;
 const dkey = t => new Date(t).toLocaleDateString('en-CA');
-let rows = [], control = null, customQs = [], live = false, milestones = [], wishes = [];
+let rows = [], control = null, customQs = [], live = false, milestones = [], wishes = [], family = [];
 
 // ---------- auth ----------
 async function boot() {
@@ -49,7 +50,7 @@ async function boot() {
   const me = await DB.whoami();
   if (!me) return renderLogin();
   if (me.role !== 'parent') { await DB.signOut(); return renderLogin(`"${me.name}" is not a parent account.`); }
-  await loadAll(); renderDash(); subscribe(); setInterval(loadAll.bind(null, true), 60000);
+  family = await DB.family(); await loadAll(); renderDash(); subscribe(); setInterval(loadAll.bind(null, true), 60000);
 }
 function localRows() { try { return (JSON.parse(localStorage.getItem('joury_math_y6_t1_v1')) || {}).log?.slice().reverse() || []; } catch { return []; } }
 function renderSetPassword(isInvite, err) {
@@ -178,7 +179,7 @@ function controls() {
 
 function renderDash(newId) {
   const A = analytics(), open = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && $('#ctrl')?.contains(document.activeElement);
-  const html = `<header class="flex flex-wrap items-center justify-between gap-3 mb-4"><div><h1 class="text-2xl font-extrabold">📊 Joury's Math Monitor</h1><div class="text-sm text-slate-500">Last active ${ago(A.last)}${DB.me() ? ` · signed in as <b>${esc(DB.me().name)}</b>` : ''}${control?.updated_by ? ` · settings last changed by ${esc(control.updated_by)}` : ''}</div></div>
+  const html = `<header class="flex flex-wrap items-center justify-between gap-3 mb-4"><div><div class="flex items-center gap-3">${(() => { const j = family.find(f => f.role === 'student'); return j ? `<span title="${esc(j.display_name)}">${Avatar.html(j.avatar, 52)}</span>` : ''; })()}<h1 class="text-2xl font-extrabold">Joury's Math Monitor</h1></div><div class="text-sm text-slate-500">Last active ${ago(A.last)}${DB.me() ? ` · signed in as <button id="myAv" class="inline-flex items-center gap-1 align-middle font-bold text-indigo-600" title="Change my avatar">${Avatar.html(DB.me().avatar, 24)} ${esc(DB.me().name)} ✏️</button>` : ''}${control?.updated_by ? ` · settings last changed by ${esc(control.updated_by)}` : ''}</div></div>
     <div class="flex items-center gap-3">${liveBadge()}<button id="refresh" class="btn bg-white border text-sm">↻ Refresh</button><button id="csv" class="btn bg-white border text-sm">⬇ CSV</button>${DB.configured ? '<button id="out" class="btn bg-white border text-sm">Sign out</button>' : ''}</div></header>
   ${!DB.configured ? '<div class="card p-4 mb-4 bg-amber-50 border border-amber-200 text-sm"><b>Local demo mode.</b> This shows answers from this browser only. Connect Supabase in <code>config.js</code> to monitor Joury\'s phone remotely (see README).</div>' : ''}
   <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
@@ -196,7 +197,19 @@ function renderDash(newId) {
   } else { $('#root').innerHTML = html; wireForms(); }
   wireTop();
 }
+function openAvatar() {
+  let v = Avatar.norm(DB.me().avatar);
+  const box = document.createElement('div'); box.className = 'fixed inset-0 z-50 bg-slate-900/50 grid place-items-center p-4';
+  const draw = () => { box.innerHTML = `<div class="card p-5 w-full max-w-md max-h-[90vh] overflow-y-auto"><div class="flex justify-between items-center"><h2 class="font-extrabold text-lg">Your avatar</h2><button data-close class="text-2xl px-2">✕</button></div>${Avatar.builder(v)}<button data-save class="btn w-full mt-5 bg-indigo-600 text-white">Save avatar</button></div>`; };
+  draw(); document.body.appendChild(box);
+  box.onclick = async e => {
+    const b = e.target.closest('button'); if (e.target === box || b?.dataset.close != null) return box.remove(); if (!b) return;
+    if (b.dataset.save != null) { const err = await DB.saveProfile({ avatar: v }); if (err) return alert(err.message); box.remove(); family = await DB.family(); toast('Avatar saved ✓'); renderDash(); return; }
+    const nv = Avatar.onClick(v, b); if (nv) { v = nv; draw(); }
+  };
+}
 function wireTop() {
+  if ($('#myAv')) $('#myAv').onclick = openAvatar;
   $('#refresh').onclick = async () => { if (DB.configured) await loadAll(); else rows = localRows(); renderDash(); };
   $('#csv').onclick = () => { const cols = ['created_at', 'mode', 'chapter', 'lesson', 'question', 'user_answer', 'correct_answer', 'is_correct', 'first_try', 'hint_used', 'tries', 'time_ms']; const csv = [cols.join(',')].concat(rows.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = `joury-math-${dkey(Date.now())}.csv`; a.click(); };
   if ($('#out')) $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
@@ -237,7 +250,7 @@ function rewardsPanel() {
     <form id="msF" class="grid grid-cols-3 gap-2"><input name="title" class="inp col-span-3" required maxlength="40" placeholder="Name, e.g. 🥈 Silver"><input name="points" class="inp" required type="number" min="1" placeholder="Points"><input name="egp" class="inp" required type="number" min="1" placeholder="Max EGP"><button class="btn bg-pink-500 text-white">Add</button></form>
     <div class="text-xs text-slate-500 mt-2">Joury adds wishes with a price; you then pick a milestone. Only milestones whose EGP value covers the price can be chosen (enforced by the database).</div></div>
   <div class="card p-5 md:col-span-3"><h3 class="font-extrabold mb-2">Joury's wishlist</h3><div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-2">Wish</th><th class="pr-2">Price</th><th class="pr-2">Milestone</th><th class="pr-2">Status</th><th></th></tr></thead><tbody>
-    ${wishes.map(w => `<tr class="border-b border-slate-100"><td class="py-2 pr-2">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</td><td class="pr-2 whitespace-nowrap">${Number(w.price_egp)} EGP</td><td class="pr-2">${['pending', 'wished'].includes(w.status) ? goalPicker(w) : esc(w.milestone_id ? msTitle(w.milestone_id) : '—')}</td><td class="pr-2"><span class="px-2 py-0.5 rounded text-xs font-bold ${badge[w.status]}">${w.status.toUpperCase()}</span>${w.updated_by && !['pending', 'wished', 'claimed'].includes(w.status) ? `<div class="text-xs text-slate-400 mt-0.5">by ${esc(w.updated_by)}</div>` : ''}</td>
+    ${wishes.map(w => `<tr class="border-b border-slate-100"><td class="py-2 pr-2">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</td><td class="pr-2 whitespace-nowrap">${Number(w.price_egp)} EGP</td><td class="pr-2">${['pending', 'wished'].includes(w.status) ? goalPicker(w) : esc(w.milestone_id ? msTitle(w.milestone_id) : '—')}</td><td class="pr-2"><span class="px-2 py-0.5 rounded text-xs font-bold ${badge[w.status]}">${w.status.toUpperCase()}</span>${w.updated_by && !['pending', 'wished', 'claimed'].includes(w.status) ? `<div class="text-xs text-slate-400 mt-0.5 flex items-center gap-1">by ${(() => { const f = family.find(x => x.display_name === w.updated_by); return f ? Avatar.html(f.avatar, 16) : ''; })()} ${esc(w.updated_by)}</div>` : ''}</td>
       <td class="whitespace-nowrap text-right">${w.status === 'pending' ? `<button data-wish="${w.id}" data-to="rejected" class="text-xs font-bold text-rose-600 px-2 py-1">Reject</button>` : w.status === 'claimed' ? `<button data-wish="${w.id}" data-to="approved" class="text-xs font-bold text-emerald-600 px-2 py-1">Approve</button><button data-wish="${w.id}" data-to="rejected" class="text-xs font-bold text-rose-600 px-2 py-1">Reject</button>` : w.status === 'approved' ? `<button data-wish="${w.id}" data-to="delivered" class="text-xs font-bold text-indigo-600 px-2 py-1">Mark delivered</button>` : w.status === 'rejected' ? `<button data-wish="${w.id}" data-to="${w.milestone_id ? 'wished' : 'pending'}" class="text-xs font-bold text-slate-500 px-2 py-1">Reopen</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">No wishes yet</td></tr>'}
   </tbody></table></div><div class="text-xs text-slate-500 mt-2">Points are deducted when she claims. Rejecting returns her points.</div></div></div>`;
 }

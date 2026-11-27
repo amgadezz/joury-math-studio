@@ -13,7 +13,9 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="avatar.js"></script>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script src="app-data.js"></script>
@@ -40,7 +42,6 @@
 const D = window.MathStudioData, CFG = window.STUDIO_CONFIG || {}, GOAL = CFG.DAILY_GOAL || 10;
 const KEY = 'joury_math_y6_t1_v1';
 const TERM1 = D.CHAPTERS.filter(c => c.term === 1).map(c => c.id);
-const AVATARS = ['🦄','🐱','🦊','🐼','🐬','🦋','🌸','⭐','🚀','🐨','🦁','🍓'];
 const DAY = 864e5;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -50,6 +51,12 @@ const today = () => new Date().toLocaleDateString('en-CA');
 const fresh = () => ({ missionsDone: [], avatar: '🦄', xp: 0, total: 0, correct: 0, streak: 0, best: 0, dayStreak: 0, lastDay: null, daily: { date: today(), count: 0 }, stats: {}, mistakes: [], log: [], control: null, custom: [] });
 let S; try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch { S = fresh(); }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+// avatar + theme (older saves stored a plain emoji)
+S.av = Avatar.norm(S.av || (S.avatar ? { c: S.avatar, bg: '#FCE7F3', a: '' } : null)); S.theme = Avatar.THEMES[S.theme] ? S.theme : 'classic';
+Avatar.applyTheme(S.theme);
+let saveT = null;
+function saveLook() { persist(); clearTimeout(saveT); saveT = setTimeout(() => { if (DB.configured && DB.me()) DB.saveProfile({ avatar: S.av, theme: S.theme }); }, 800); }
+function adoptCloudLook() { const me = DB.me(); if (!me) return; if (me.avatar) S.av = Avatar.norm(me.avatar); if (me.theme && Avatar.THEMES[me.theme]) S.theme = me.theme; Avatar.applyTheme(S.theme); persist(); }
 if (S.daily.date !== today()) S.daily = { date: today(), count: 0 };
 const sessionId = Math.random().toString(36).slice(2, 10);
 
@@ -147,13 +154,13 @@ function startQuiz(mode, list, title, chapterId) {
 function header() {
   return `<header class="flex items-center justify-between py-4">
     <button data-go="profile" class="flex items-center gap-3 text-left" aria-label="Profile">
-      <span class="text-4xl">${S.avatar}</span>
+      ${Avatar.html(S.av, 52)}
       <span><span class="block text-lg font-extrabold leading-tight">Hi ${esc(DB.me()?.name || 'Joury')}!</span><span class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</span></span>
     </button>${syncPill()}</header>`;
 }
 function ring(n, goal) {
   const p = Math.min(1, n / goal), r = 34, c = 2 * Math.PI * r;
-  return `<svg viewBox="0 0 80 80" width="84" height="84"><circle cx="40" cy="40" r="${r}" fill="none" stroke="#E0E7FF" stroke-width="9"/><circle cx="40" cy="40" r="${r}" fill="none" stroke="${p >= 1 ? '#10B981' : '#4F46E5'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="#1E293B">${p >= 1 ? '✓' : n + '/' + goal}</text></svg>`;
+  return `<svg viewBox="0 0 80 80" width="84" height="84"><circle cx="40" cy="40" r="${r}" fill="none" style="stroke:rgb(var(--p100))" stroke-width="9"/><circle cx="40" cy="40" r="${r}" fill="none" style="stroke:${p >= 1 ? '#10B981' : 'rgb(var(--p600))'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="#1E293B">${p >= 1 ? '✓' : n + '/' + goal}</text></svg>`;
 }
 function chapterCard(c) {
   const open = unlocked().includes(c.id) && playable(c.id), P = prog(c.id), m = P.progress, focus = S.control?.focus_chapter === c.id;
@@ -318,7 +325,8 @@ function profileView() {
     ...D.CHAPTERS.filter(c => TERM1.includes(c.id)).map(c => [c.icon, 'Ch ' + c.num + ' master', mastered(c.id)]),
   ];
   return `<div class="py-4"><button data-go="home" class="btn px-4 bg-white card">← Back</button></div>
-  <div class="card p-5 mb-4"><h2 class="font-extrabold mb-3">Choose your avatar</h2><div class="grid grid-cols-6 gap-2">${AVATARS.map(a => `<button data-avatar="${a}" class="text-3xl rounded-2xl aspect-square ${S.avatar === a ? 'bg-indigo-100 ring-2 ring-indigo-500' : 'bg-slate-50'}">${a}</button>`).join('')}</div></div>
+  <div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">🎨 My theme</h2><p class="text-sm text-slate-500 mb-3">Pick the colours you like best!</p>${Avatar.themePicker(S.theme)}</div>
+  <div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">✨ Make your avatar</h2>${Avatar.builder(S.av)}</div>
   <div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${S.xp}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
   <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>
   ${DB.me() ? `<div class="text-center mt-6 text-sm text-slate-500">Logged in as <b>${esc(DB.me().name)}</b><br><button data-act="logout" class="btn px-6 mt-2 bg-white border-2 border-slate-200 text-slate-600">Log out</button></div>` : ''}`;
@@ -344,7 +352,7 @@ async function doLogin(form) {
   if (!r.me || !['student', 'parent'].includes(r.me.role)) { await DB.signOut(); return (err.textContent = 'This account has no access yet — ask your parent.'); }
   // ask the browser to remember the password (Chrome / Android)
   try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: $('#lu').value.trim(), password: $('#lp').value, name: r.me.name })); } catch {}
-  view = { name: 'home' }; render(); startCloud();
+  adoptCloudLook(); view = { name: 'home' }; render(); startCloud();
 }
 
 function render() {
@@ -400,7 +408,8 @@ document.addEventListener('click', e => {
   else if (d.editwish) { editWish = +d.editwish; render(); }
   else if (d.canceledit) { editWish = null; render(); }
   else if (d.unwish) { if (confirm('Remove this wish?')) DB.removeWish(+d.unwish).then(loadRewards); }
-  else if (d.avatar) { S.avatar = d.avatar; persist(); render(); }
+  else if (d.avC != null || d.avBg != null || d.avA != null) { S.av = Avatar.onClick(S.av, b); saveLook(); render(); }
+  else if (d.theme) { S.theme = d.theme; Avatar.applyTheme(S.theme); saveLook(); render(); }
   else if (d.opt != null && quiz) { quiz.picked = d.opt; submit(d.opt); }
   else if (d.act === 'hint') { quiz.hint = true; quiz.phase = 'hint'; render(); }
   else if (d.act === 'next') advance();
@@ -453,7 +462,7 @@ function startCloud() {
   if (!DB.configured) { render(); setSync('local'); return; }
   const me = await DB.whoami();
   if (!me || !['student', 'parent'].includes(me.role)) { if (me) await DB.signOut(); view = { name: 'login' }; render(); return; }
-  render(); startCloud();
+  adoptCloudLook(); render(); startCloud();
 })();
 })();
 </script>

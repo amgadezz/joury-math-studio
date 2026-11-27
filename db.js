@@ -35,8 +35,9 @@
       if (!client) return null;
       const { data } = await client.auth.getSession(); const u = data.session?.user; if (!u) { me = null; return null; }
       const cacheKey = storageKey + '-profile';
-      const { data: p, error } = await client.from('profiles').select('role, display_name').eq('user_id', u.id).maybeSingle();
-      if (p) { me = { id: u.id, role: p.role, name: p.display_name }; try { localStorage.setItem(cacheKey, JSON.stringify(me)); } catch {} }
+      let { data: p, error } = await client.from('profiles').select('role, display_name, avatar, theme').eq('user_id', u.id).maybeSingle();
+      if (error && /column/i.test(error.message || '')) ({ data: p, error } = await client.from('profiles').select('role, display_name').eq('user_id', u.id).maybeSingle()); // before avatar columns exist
+      if (p) { me = { id: u.id, role: p.role, name: p.display_name, avatar: p.avatar, theme: p.theme }; try { localStorage.setItem(cacheKey, JSON.stringify(me)); } catch {} }
       else if (error) { try { const c = JSON.parse(localStorage.getItem(cacheKey)); me = c && c.id === u.id ? c : null; } catch { me = null; } }
       else me = { id: u.id, role: null, name: u.email };
       return me;
@@ -48,6 +49,8 @@
       if (error) return { error: /invalid/i.test(error.message) ? 'Wrong username or password' : error.message };
       return { me: await DB.whoami() };
     },
+    async saveProfile(patch) { if (!client || !me) return null; const { error } = await client.from('profiles').update(patch).eq('user_id', me.id); if (!error) Object.assign(me, patch); return error; },
+    async family() { if (!client) return []; const { data } = await client.from('profiles').select('user_id, role, display_name, avatar'); return data || []; },
     async signOut() { me = null; try { localStorage.removeItem(storageKey + '-profile'); } catch {} await client.auth.signOut(); },
     async logAttempt(row) { save([...load(), { student: cfg.STUDENT || 'joury', ...row }]); return flush(); },
     flush,

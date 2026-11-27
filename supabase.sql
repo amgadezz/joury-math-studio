@@ -80,6 +80,9 @@ create table if not exists wishlist (
 );
 alter table wishlist add column if not exists updated_by text;
 
+alter table profiles add column if not exists avatar jsonb;
+alter table profiles add column if not exists theme text;
+
 -- ============ ROLE HELPERS ============
 create or replace function public.app_role() returns text language sql stable security definer set search_path = public as $$
   select role from profiles where user_id = auth.uid();
@@ -159,6 +162,11 @@ drop policy if exists "parent manages wishlist" on wishlist;
 -- profiles: everyone sees their own row; parents see all
 drop policy if exists "rbac profiles read" on profiles;
 create policy "rbac profiles read" on profiles for select to authenticated using (user_id = auth.uid() or public.app_role() = 'parent');
+-- everyone may change their OWN avatar/theme, but never their role or name
+drop policy if exists "rbac profiles self update" on profiles;
+create policy "rbac profiles self update" on profiles for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke update on profiles from authenticated, anon;
+grant update (avatar, theme) on profiles to authenticated;
 
 -- attempts: student + parent can add; only parents can read/delete
 drop policy if exists "rbac attempts insert" on attempts;
