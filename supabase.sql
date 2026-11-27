@@ -100,6 +100,19 @@ alter table messages add constraint messages_kind_check check (kind in ('text', 
 alter table messages drop constraint if exists messages_gift_points_check;
 alter table messages add constraint messages_gift_points_check check (gift_points between -5000 and 5000);
 
+-- Photos of workbook problems that need attention (parents only; source material for new questions)
+create table if not exists problem_images (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  uploaded_by text,
+  path text not null unique,          -- object path in the private "problems" storage bucket
+  chapter text,
+  lesson int,
+  note text check (note is null or char_length(note) <= 500),
+  status text not null default 'new' check (status in ('new', 'used'))
+);
+create index if not exists problem_images_created_idx on problem_images (created_at desc);
+
 alter table profiles add column if not exists avatar jsonb;
 alter table profiles add column if not exists theme text;
 
@@ -265,6 +278,25 @@ drop policy if exists "rbac wishlist student remove" on wishlist;
 create policy "rbac wishlist student remove" on wishlist for delete to authenticated using (public.app_role() = 'student' and status in ('pending','wished'));
 drop policy if exists "rbac wishlist parent" on wishlist;
 create policy "rbac wishlist parent" on wishlist for all to authenticated using (public.app_role() = 'parent') with check (public.app_role() = 'parent');
+
+-- problem photos: parents only (table + private storage bucket)
+alter table problem_images enable row level security;
+drop policy if exists "rbac problems parent" on problem_images;
+create policy "rbac problems parent" on problem_images for all to authenticated using (public.app_role() = 'parent') with check (public.app_role() = 'parent');
+create or replace function problem_images_stamp() returns trigger language plpgsql security definer set search_path = public as $$
+begin new.uploaded_by := public.app_name(); return new; end $$;
+drop trigger if exists problem_images_stamp on problem_images;
+create trigger problem_images_stamp before insert on problem_images for each row execute function problem_images_stamp();
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('problems', 'problems', false, 8388608, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists "problems parent read" on storage.objects;
+create policy "problems parent read" on storage.objects for select to authenticated using (bucket_id = 'problems' and public.app_role() = 'parent');
+drop policy if exists "problems parent upload" on storage.objects;
+create policy "problems parent upload" on storage.objects for insert to authenticated with check (bucket_id = 'problems' and public.app_role() = 'parent');
+drop policy if exists "problems parent delete" on storage.objects;
+create policy "problems parent delete" on storage.objects for delete to authenticated using (bucket_id = 'problems' and public.app_role() = 'parent');
 
 -- ============ REALTIME ============
 do $$ begin alter publication supabase_realtime add table attempts; exception when duplicate_object then null; end $$;

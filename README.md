@@ -48,3 +48,8 @@ Open her app URL in Chrome, then **⋮ → Add to Home screen**. On her first lo
   - **🎁 Gift:** bonus points plus a note. They're added to her wishlist balance straight away.
   - **🏅 Badge:** choose from 12 badges or rename one, plus a note. It appears on her profile under "From my family".
 - Only parents can send gifts and badges, and the database enforces this. New messages arrive live, and gifts and badges trigger a celebration on her phone.
+
+## Problem photos (parents only)
+Monitor → **📷 Problems**: photograph or upload workbook problems Joury finds hard, and optionally tag each one with a chapter, lesson and note.
+- Photos are resized on the device (max 1600 px) and stored in a **private** Supabase Storage bucket (`problems`). Only parent accounts can see them.
+- Filter by New/Used and by chapter. Open a photo to: **✏️ Make a question from this** (fills the chapter and lesson in Controls → Push a question), mark it as used or new, download it, or delete it.
