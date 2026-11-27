@@ -1,8 +1,8 @@
 /* Avatar builder + themes, shared by index.html and monitor.html */
 (function () {
-  const CHARS = ['🦄', '🐱', '🦊', '🐼', '🐬', '🦋', '🐨', '🦁', '🐰', '🐮', '🐄', '🐸', '🐧', '🦉', '🐻', '🐯', '👧', '👩', '👨', '🧑', '🤖', '👽', '🐲', '🌸', '⭐', '🚀'];
+  const CHARS = ['🦄', '🐱', '🦊', '🐼', '🐬', '🦋', '🐨', '🦁', '🐰', '🐮', '🐄', '🐸', '🐧', '🦉', '🐻', '🐯', '👧', '👩', '👩‍🦱', '👩‍🦰', '👱‍♀️', '🧕', '👩‍🏫', '👨', '🧑', '🤖', '👽', '🐲', '🌸', '⭐', '🚀'];
   const BGS = ['#E0E7FF', '#FCE7F3', '#DBEAFE', '#D1FAE5', '#FEF3C7', '#FFE4E6', '#EDE9FE', '#CCFBF1', '#FDE68A', '#1E293B'];
-  const ACCS = ['', '👑', '🎀', '🕶️', '🎧', '⭐', '🌈', '🎩', '🌸', '✨', '❤️', '🧢'];
+  const ACCS = ['', '👓', '👑', '🎀', '🕶️', '🎧', '⭐', '🌈', '🎩', '🌸', '✨', '❤️', '🧢'];
   const DEFAULT = { c: '🦄', bg: '#FCE7F3', a: '👑' };
 
   const norm = (v) => (v && typeof v === 'object' && CHARS.includes(v.c) ? { c: v.c, bg: BGS.includes(v.bg) ? v.bg : DEFAULT.bg, a: ACCS.includes(v.a) ? v.a : '' } : { ...DEFAULT });
@@ -10,7 +10,7 @@
   // size in px
   function html(v, size = 48) {
     v = norm(v);
-    return `<span class="avatar" style="position:relative;display:inline-grid;place-items:center;width:${size}px;height:${size}px;border-radius:50%;background:${v.bg};font-size:${Math.round(size * 0.58)}px;line-height:1;flex-shrink:0;box-shadow:0 0 0 ${Math.max(2, size / 24)}px #fff, 0 2px 6px rgba(15,23,42,.15)">${v.c}${v.a ? `<span style="position:absolute;top:${-size * 0.18}px;right:${-size * 0.12}px;font-size:${Math.round(size * 0.4)}px;transform:rotate(15deg)">${v.a}</span>` : ''}</span>`;
+    return `<span class="avatar" style="position:relative;display:inline-grid;place-items:center;width:${size}px;height:${size}px;border-radius:50%;background:${v.bg};font-size:${Math.round(size * 0.58)}px;line-height:1;flex-shrink:0;box-shadow:0 0 0 ${Math.max(2, size / 24)}px #fff, 0 2px 6px rgba(15,23,42,.15)">${v.c}${v.a === '👓' ? `<span style="position:absolute;left:50%;top:${size * 0.42}px;transform:translate(-50%,-50%);font-size:${Math.round(size * 0.54)}px;line-height:1">👓</span>` : v.a ? `<span style="position:absolute;top:${-size * 0.18}px;right:${-size * 0.12}px;font-size:${Math.round(size * 0.4)}px;transform:rotate(15deg)">${v.a}</span>` : ''}</span>`;
   }
 
   // Builder markup; buttons carry data-av-c / data-av-bg / data-av-a
