@@ -21,15 +21,15 @@ const list = (v: string | undefined, d: string) => (v && v.trim() ? v : d).split
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Chapter = { id: string; title: string; lessons: string[] };
-type Q = { chapter: string; lesson: number; type: "input" | "mcq"; prompt: string; answer: string; options?: string[]; steps: string[] };
+type Q = { chapter: string; lesson: number; difficulty?: number; type: "input" | "mcq"; prompt: string; answer: string; options?: string[]; steps: string[] };
 
 const PROPS = {
-  chapter: { type: "string" }, lesson: { type: "integer" }, type: { type: "string", enum: ["input", "mcq"] },
+  chapter: { type: "string" }, lesson: { type: "integer" }, difficulty: { type: "integer" }, type: { type: "string", enum: ["input", "mcq"] },
   prompt: { type: "string" }, answer: { type: "string" }, options: { type: "array", items: { type: "string" } },
   steps: { type: "array", items: { type: "string" } },
   visual: { type: "string" },   // JSON text describing ONE diagram from the app's templates (validated below), or ""
 };
-const REQ = ["chapter", "lesson", "type", "prompt", "answer", "options", "steps", "visual"];
+const REQ = ["chapter", "lesson", "difficulty", "type", "prompt", "answer", "options", "steps", "visual"];
 
 // ---------- diagrams: the AI picks one of the app's own templates; we validate every field ----------
 const VISUAL_GUIDE = `- visual: a JSON string for ONE helpful diagram (or "" if none helps). Use exactly one of these formats:
@@ -184,7 +184,7 @@ async function tryOpenRouter(key: string, model: string, prompt: string, b64: st
     body: JSON.stringify({
       model, temperature: 0.4,
       messages: [{ role: "user", content: [
-        { type: "text", text: prompt + (kind === "visual" ? '\nReply with ONLY a JSON object: {"visual":"<the diagram JSON as a string>"}' : '\nReply with ONLY a JSON object: {"questions":[{"chapter":"","lesson":0,"type":"input","prompt":"","answer":"","options":[],"steps":["","",""],"visual":""}]}') },
+        { type: "text", text: prompt + (kind === "visual" ? '\nReply with ONLY a JSON object: {"visual":"<the diagram JSON as a string>"}' : '\nReply with ONLY a JSON object: {"questions":[{"chapter":"","lesson":0,"difficulty":1,"type":"input","prompt":"","answer":"","options":[],"steps":["","",""],"visual":""}]}') },
         ...(b64 ? [{ type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}` } }] : []),
       ] }],
       ...(strict ? { response_format: { type: "json_schema", json_schema: { name: kind, strict: true, schema: schemaFor(kind, false) } } } : {}),
@@ -286,15 +286,16 @@ ${avoid ? `Use a different diagram type than "${avoid}" if another one fits.\n` 
   if (file.error || !file.data) return fail("Could not read the photo");
   const b64 = encodeBase64(new Uint8Array(await file.data.arrayBuffer()));
 
-  const fixed = photo.chapter ? chapters.find((c) => c.id === photo.chapter) : null;
-  const chList = (fixed ? [fixed] : chapters).map((c) => `${c.id} "${c.title}": ${c.lessons.map((l, i) => `${i}=${l}`).join("; ")}`).join("\n");
+  const hint = photo.chapter ? chapters.find((c) => c.id === photo.chapter) : null;
+  const chList = chapters.map((c) => `${c.id} "${c.title}": ${c.lessons.map((l, i) => `${i}=${l}`).join("; ")}`).join("\n");
   const prompt = `You are a Cambridge Primary Mathematics Year 6 teacher writing practice questions for an 11-year-old girl.
 The photo shows a workbook problem she found hard.${photo.note ? ` Parent's note: "${photo.note}".` : ""}
 1. Work out what skill the problem tests.
 2. Write 4 NEW practice questions on the same skill (change the numbers and context; do not copy the original). Start easier and get slightly harder.
 3. Use British English, short sentences, child-friendly contexts. No names of real people, no personal data.
 Rules for each question:
-- chapter: one id from the list below${fixed ? ` (use ${fixed.id})` : ""}; lesson: the lesson number (integer) from that chapter's list${photo.lesson != null ? ` (prefer ${photo.lesson})` : ""}.
+- chapter + lesson: YOU decide which chapter id and which lesson number (integer, from that chapter's list) each question practises, based on the skill in the photo.${hint ? ` The parent suggested chapter ${hint.id}${photo.lesson != null ? `, lesson ${photo.lesson}` : ""}: use it unless the problem clearly belongs to another chapter.` : ""} Questions may belong to different lessons if they practise different skills.
+- difficulty: 1 = easy (one step, small numbers), 2 = medium (two steps), 3 = challenge (several steps or a word problem). Make the 4 questions roughly 1, 2, 2, 3.
 - type "input" (typed answer, options = []) or "mcq" (4 options, exactly one correct, answer must be one of the options).
 - answer: exact and short (a number like 48 or 0.75, a fraction like 3/4, or a word); no units unless needed.
 - steps: exactly 3 short coaching steps that lead to the answer; the first step must be a hint that does not give the answer away.
@@ -311,9 +312,10 @@ Chapters:\n${chList}`;
   const ids = new Map(chapters.map((c) => [c.id, c]));
   const clean = (s: unknown, n: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
   const rows = qsOut.slice(0, 6).map((q) => {
-    const c = ids.get(q.chapter) ?? fixed ?? ids.get(photo.chapter) ?? null;
+    const c = ids.get(q.chapter) ?? hint ?? null;
     if (!c) return null;
-    const lesson = Number.isInteger(q.lesson) && q.lesson >= 0 && q.lesson < c.lessons.length ? q.lesson : (photo.lesson ?? 0);
+    const lesson = Number.isInteger(q.lesson) && q.lesson >= 0 && q.lesson < c.lessons.length ? q.lesson : (c === hint && photo.lesson != null ? photo.lesson : 0);
+    const difficulty = Number.isInteger(q.difficulty) && q.difficulty! >= 1 && q.difficulty! <= 3 ? q.difficulty : 2;
     const promptText = clean(q.prompt, 400), answer = clean(q.answer, 60);
     const steps = (q.steps ?? []).map((s) => clean(s, 200)).filter(Boolean).slice(0, 4);
     if (!promptText || !answer || !steps.length) return null;
@@ -324,12 +326,13 @@ Chapters:\n${chList}`;
       options = o.slice(0, 4);
       if (options.length < 2) { type = "input"; options = null; }
     }
-    return { chapter: c.id, lesson, type, prompt: promptText, answer, options, steps, visual: cleanVisual((q as any).visual), source: "photo-ai", status: "review", active: true, photo_id: photo.id, created_by: `${g.by} (from photo)`.slice(0, 80) };
+    return { chapter: c.id, lesson, difficulty, type, prompt: promptText, answer, options, steps, visual: cleanVisual((q as any).visual), source: "photo-ai", status: "review", active: true, photo_id: photo.id, created_by: `${g.by} (from photo)`.slice(0, 80) };
   }).filter(Boolean);
 
   if (!rows.length) return fail(`${g.by} could not make questions from this photo`, 502, g.tried);
   const ins = await sb.from("custom_questions").insert(rows);
   if (ins.error) return fail("Could not save questions: " + ins.error.message, 500, g.tried);
-  await sb.from("problem_images").update({ ai_status: "done", ai_error: null, status: "used" }).eq("id", photo.id);
+  const first: any = rows[0];
+  await sb.from("problem_images").update({ ai_status: "done", ai_error: null, status: "used", ...(photo.chapter ? {} : { chapter: first.chapter, lesson: first.lesson }) }).eq("id", photo.id);
   return json({ ok: true, count: rows.length, by: g.by, tried: g.tried });
 });

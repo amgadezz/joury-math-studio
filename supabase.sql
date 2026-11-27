@@ -121,6 +121,7 @@ alter table custom_questions add column if not exists status text not null defau
 alter table custom_questions add column if not exists photo_id bigint references problem_images(id) on delete set null;
 alter table custom_questions add column if not exists created_by text;
 alter table custom_questions add column if not exists reviewed_by text;
+alter table custom_questions add column if not exists difficulty int check (difficulty between 1 and 3);   -- 1 easy, 2 medium, 3 challenge
 
 alter table profiles add column if not exists avatar jsonb;
 alter table profiles add column if not exists theme text;

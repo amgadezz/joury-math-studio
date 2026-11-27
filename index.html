@@ -80,7 +80,7 @@ async function pullCloud() {
   try {
     const [ctl, qs] = await Promise.all([DB.getControl(), DB.getCustomQuestions()]);
     if (ctl) S.control = ctl;
-    S.custom = (qs || []).map(q => ({ id: 'c' + q.id, chapter: q.chapter, lesson: q.lesson || 0, type: q.type, prompt: q.prompt, answer: q.answer, options: q.type === 'mcq' ? (q.options || []).filter(Boolean) : undefined, steps: (q.steps || []).filter(Boolean), visual: q.visual, custom: true }));
+    S.custom = (qs || []).map(q => ({ id: 'c' + q.id, chapter: q.chapter, lesson: q.lesson || 0, difficulty: q.difficulty || 2, type: q.type, prompt: q.prompt, answer: q.answer, options: q.type === 'mcq' ? (q.options || []).filter(Boolean) : undefined, steps: (q.steps || []).filter(Boolean), visual: q.visual, custom: true }));
     persist(); setSync((await DB.flush()).ok ? 'ok' : 'offline');
     await loadRewards();
     if (view.name === 'home') render();
@@ -130,7 +130,7 @@ const strip = q => ({ id: q.id, chapter: q.chapter, lesson: q.lesson, type: q.ty
 // ---------- quiz builders ----------
 function buildPractice(ch, lesson) {
   const list = [], cq = customFor(ch).filter(q => lesson == null || q.lesson === lesson);
-  shuffle(cq).slice(0, 3).forEach(q => list.push(q));
+  shuffle(cq).slice(0, 3).sort((a, b) => (a.difficulty || 2) - (b.difficulty || 2)).forEach(q => list.push(q));
   const lessons = D.hasGenerator(ch) ? D.GEN[ch].map((f, i) => f ? i : -1).filter(i => i >= 0) : [], n = lessons.length;
   for (let i = 0; list.length < 10 && n && (lesson == null || D.hasLesson(ch, lesson)); i++) { const q = D.generate(ch, lesson ?? lessons[i % n]); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); if (i > 400) break; }
   return shuffle(list);
