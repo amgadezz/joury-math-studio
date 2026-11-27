@@ -11,12 +11,12 @@
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
-<script src="config.js?v=202611272057"></script>
-<script src="avatar.js?v=202611272057"></script>
-<script src="app-data.js?v=202611272057"></script>
-<script src="app-data-phase2.js?v=202611272057"></script>
-<script src="db.js?v=202611272057"></script>
-<script src="messages.js?v=202611272057"></script>
+<script src="config.js?v=202611272118"></script>
+<script src="avatar.js?v=202611272118"></script>
+<script src="app-data.js?v=202611272118"></script>
+<script src="app-data-phase2.js?v=202611272118"></script>
+<script src="db.js?v=202611272118"></script>
+<script src="messages.js?v=202611272118"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; min-height: 100vh; }
   .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -271,7 +271,7 @@ async function aiGenerate(id) {
   if (error) { try { msg = (await error.context.json()).error; } catch { msg = /Failed to send|not found|404/i.test(error.message) ? 'The AI function is not deployed yet (see README)' : error.message; } }
   await loadAll(); await loadProbs(); drawProbs(); renderDash();
   if (msg) { const p = probs.find(q => q.id === id); if (p && p.ai_status !== 'error') { p.ai_status = 'error'; p.ai_error = msg; drawProbs(); } toast('⚠️ ' + msg); }
-  else toast(`🤖 ${data.count} questions ready for your review`);
+  else toast(`🤖 ${data.count} questions ready for your review (made by ${data.by || 'AI'})`);
 }
 function drawReview() {
   const box = probsEl?.querySelector('#reviewBox'); if (!box) return;
@@ -282,7 +282,7 @@ function drawReview() {
       return `<form data-rv="${q.id}" class="rounded-2xl border border-slate-200 p-3 flex flex-col gap-2">
         <div class="flex gap-3">${ph && probUrls[ph.path] ? `<img src="${probUrls[ph.path]}" alt="" class="w-16 h-16 object-cover rounded-xl shrink-0 cursor-pointer" data-prob="${ph.id}">` : ''}
         <div class="grid grid-cols-2 gap-2 flex-1"><select name="chapter" class="inp py-1.5 text-sm" data-rvch>${chOpts(q.chapter)}</select><select name="lesson" class="inp py-1.5 text-sm">${c.lessons.map((l, i) => `<option value="${i}" ${i === q.lesson ? 'selected' : ''}>L${i + 1} ${esc(l)}</option>`).join('')}</select></div></div>
-        <textarea name="prompt" rows="2" class="inp text-sm" required>${esc(q.prompt)}</textarea>
+        <div class="text-[11px] text-slate-400 -mb-1">🤖 ${esc(q.created_by || "AI")}</div><textarea name="prompt" rows="2" class="inp text-sm" required>${esc(q.prompt)}</textarea>
         <div class="grid sm:grid-cols-2 gap-2"><label class="text-xs font-semibold">Correct answer<input name="answer" class="inp text-sm mt-0.5" required value="${esc(q.answer)}"></label>
         <label class="text-xs font-semibold">${q.type === 'mcq' ? 'Choices (comma-separated, include the answer)' : 'Type'}${q.type === 'mcq' ? `<input name="options" class="inp text-sm mt-0.5" value="${esc((q.options || []).join(', '))}">` : '<div class="inp text-sm mt-0.5 bg-slate-50">Typed answer</div>'}</label></div>
         <label class="text-xs font-semibold">Steps (one per line; the first is the hint)<textarea name="steps" rows="3" class="inp text-sm mt-0.5">${esc((q.steps || []).join('\n'))}</textarea></label>

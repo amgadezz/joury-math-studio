@@ -64,3 +64,10 @@ One-time setup:
 4. Run the latest `supabase.sql` again.
 
 Note: on Gemini's free tier Google may use the photos to improve its products, so crop out names and faces. If the daily free limit runs out, the photo shows "⚠️ limit reached". Open it later and tap **🤖 Make questions with AI** to retry.
+
+### Several keys and OpenRouter
+The AI function tries every service, then every key, then every model, until one works. Busy (503) and limited (429) ones are skipped automatically. Supabase → Edge Functions → Secrets:
+- `GEMINI_API_KEY`: one or more Google AI Studio keys, **comma-separated** (`key1,key2`).
+- `OPENROUTER_API_KEY`: one or more https://openrouter.ai keys, comma-separated. These use free `:free` vision models (Gemma 4, Nemotron VL, `openrouter/free`).
+- Optional: `AI_ORDER` (default `gemini,openrouter`), `GEMINI_MODELS`, `OPENROUTER_MODELS`.
+Each review card shows which AI made the question.
