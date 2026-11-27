@@ -160,7 +160,7 @@ function controls() {
   return `<div class="grid md:grid-cols-2 gap-4">
   <div class="card p-5"><h3 class="font-extrabold mb-3">🎯 Today's mission</h3><form id="focusF" class="flex flex-col gap-3"><select name="ch" class="inp"><option value="">— No mission —</option>${chOpts(control?.focus_chapter)}</select>
     <input name="note" class="inp" maxlength="140" placeholder="Note for Joury, e.g. Let's master Rounding before dinner!" value="${esc(control?.focus_note || '')}">
-    <label class="text-sm font-semibold flex items-center gap-2">Bonus points for finishing one practice round<input name="pts" type="number" min="0" max="10000" step="5" class="inp w-28" value="${control?.mission_points || 0}"></label>
+    <label class="text-sm font-semibold flex items-center gap-2">Bonus points for finishing one practice round<input name="pts" type="number" min="0" max="10000" step="1" class="inp w-28" value="${control?.mission_points || 0}"></label>
     ${control?.focus_chapter && control?.mission_points ? `<div class="text-xs text-slate-500">Current mission pays <b>${control.mission_points}</b> points${rows.some(r => r.mode === 'mission' && r.user_answer === control.mission_id) ? ' · <b class="text-emerald-600">✓ Joury completed it</b>' : ' · not completed yet'}</div>` : ''}
     <button class="btn bg-amber-500 text-white">Send mission</button></form>
     <h3 class="font-extrabold mt-6 mb-2">🔓 Unlocked chapters</h3><form id="unlockF"><div class="grid grid-cols-2 gap-1 text-sm max-h-56 overflow-y-auto">${D.CHAPTERS.map(c => `<label class="flex items-center gap-2 py-1"><input type="checkbox" name="u" value="${c.id}" ${unl.includes(c.id) ? 'checked' : ''}> ${c.num}. ${esc(c.title)}${D.hasGenerator(c.id) ? '' : ' <span class="text-xs text-slate-400">(custom only)</span>'}</label>`).join('')}</div><button class="btn bg-slate-800 text-white mt-3">Save unlocked chapters</button></form></div>
@@ -239,7 +239,7 @@ function openChat() {
   drawThread(true); Chat.markRead(Chat.unread(DB.me().id).map(m => m.id)); fabBadge();
 }
 function composer() {
-  if (chatTab === 'gift') return `<div class="flex items-center gap-2"><span class="text-3xl">🎁</span><input name="pts" type="number" min="1" max="5000" step="5" required class="inp" placeholder="Points, e.g. 50"></div>
+  if (chatTab === 'gift') return `<div class="flex items-center gap-2"><span class="text-3xl">🎁</span><input name="pts" type="number" min="1" max="5000" step="1" required class="inp" placeholder="Points, e.g. 50"></div>
     <input name="body" maxlength="500" class="inp" placeholder="Note, e.g. For working so hard today!"><button class="btn bg-amber-500 text-white">Send gift</button>
     <div class="text-xs text-slate-500">Gift points are added to Joury's wishlist balance straight away.</div>`;
   if (chatTab === 'badge') return `<div class="grid grid-cols-6 gap-1.5">${Chat.BADGES.map(([i, t], k) => `<button type="button" data-bp="${k}" title="${esc(t)}" class="text-2xl aspect-square rounded-xl bg-slate-100 ring-indigo-500 ${k === badgePick ? 'ring-4' : ''}">${i}</button>`).join('')}</div>
