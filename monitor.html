@@ -77,7 +77,8 @@ function subscribe() {
 const liveBadge = () => `<span id="live" class="flex items-center gap-2 text-sm font-semibold ${live ? 'text-emerald-600' : 'text-slate-400'}">${live ? '<span class="live-dot"></span>LIVE' : DB.configured ? '○ connecting…' : '💾 Local demo mode'}</span>`;
 
 // ---------- analytics ----------
-function analytics() {
+function analytics() { return analyticsOf(rows.filter(r => r.mode !== 'mission')); }
+function analyticsOf(rows) {
   const total = rows.length, ok = rows.filter(r => r.is_correct).length, first = rows.filter(r => r.first_try).length;
   const hintRows = rows.filter(r => r.hint_used), hintOk = hintRows.filter(r => r.is_correct).length;
   const wrong = rows.filter(r => !r.is_correct && !r.hint_used).length, second = rows.filter(r => r.is_correct && !r.first_try && !r.hint_used).length;
@@ -96,7 +97,7 @@ function ago(t) { if (!t) return '—'; const s = (Date.now() - new Date(t)) / 1
 
 // ---------- view ----------
 function kpi(label, val, sub, col = 'text-slate-900') { return `<div class="card p-4"><div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">${label}</div><div class="text-3xl font-extrabold ${col} mt-1">${val}</div><div class="text-xs text-slate-500 mt-1">${sub}</div></div>`; }
-function chart14() {
+function chart14(rows) {
   const days = Array.from({ length: 14 }, (_, i) => dkey(Date.now() - (13 - i) * 864e5)), m = {};
   rows.forEach(r => { const k = dkey(r.created_at); (m[k] = m[k] || { n: 0, c: 0 }).n++; if (r.first_try) m[k].c++; });
   const max = Math.max(10, ...days.map(d => m[d]?.n || 0)), W = 700, H = 180, bw = W / 14;
@@ -117,7 +118,7 @@ function heatmap(A) {
 function logTable(newId) {
   return `<div class="overflow-x-auto max-h-[480px] overflow-y-auto"><table class="w-full text-sm"><thead class="sticky top-0 bg-white"><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Time</th><th class="pr-3">Ch</th><th class="pr-3">Question</th><th class="pr-3">Joury</th><th class="pr-3">Answer</th><th class="pr-3">Result</th><th>⏱</th></tr></thead><tbody>
   ${rows.slice(0, 150).map(r => { const c = ch(r.chapter); return `<tr class="border-b border-slate-100 ${r.id === newId ? 'flash' : ''}"><td class="py-2 pr-3 whitespace-nowrap text-slate-500">${new Date(r.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td class="pr-3 whitespace-nowrap">${c.icon} ${c.num}.${(r.lesson ?? 0) + 1}</td><td class="pr-3 max-w-xs">${esc(r.question)}</td><td class="pr-3 font-semibold">${esc(r.user_answer)}</td><td class="pr-3">${esc(r.correct_answer)}</td>
-    <td class="pr-3 whitespace-nowrap">${r.first_try ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-xs">CORRECT</span>' : r.is_correct ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-xs">' + (r.hint_used ? 'WITH HINT' : '2ND TRY') + '</span>' : '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-xs">WRONG</span>'} ${r.mode === 'mock' ? '<span class="text-xs text-slate-400">mock</span>' : r.mode === 'mistakes' ? '<span class="text-xs text-slate-400">review</span>' : ''}</td><td class="text-slate-500">${r.time_ms ? Math.round(r.time_ms / 1000) + 's' : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="py-6 text-center text-slate-400">No answers yet</td></tr>'}</tbody></table></div>`;
+    <td class="pr-3 whitespace-nowrap">${r.mode === 'mission' ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-xs">+${r.xp} BONUS</span>` : r.first_try ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-xs">CORRECT</span>' : r.is_correct ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-xs">' + (r.hint_used ? 'WITH HINT' : '2ND TRY') + '</span>' : '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-xs">WRONG</span>'} ${r.mode === 'mock' ? '<span class="text-xs text-slate-400">mock</span>' : r.mode === 'mistakes' ? '<span class="text-xs text-slate-400">review</span>' : ''}</td><td class="text-slate-500">${r.time_ms ? Math.round(r.time_ms / 1000) + 's' : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="py-6 text-center text-slate-400">No answers yet</td></tr>'}</tbody></table></div>`;
 }
 const chOpts = (sel, all) => D.CHAPTERS.filter(c => all || true).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>Ch ${c.num} — ${esc(c.title)}</option>`).join('');
 function controls() {
@@ -125,7 +126,10 @@ function controls() {
   const unl = control?.unlocked || [];
   return `<div class="grid md:grid-cols-2 gap-4">
   <div class="card p-5"><h3 class="font-extrabold mb-3">🎯 Today's mission</h3><form id="focusF" class="flex flex-col gap-3"><select name="ch" class="inp"><option value="">— No mission —</option>${chOpts(control?.focus_chapter)}</select>
-    <input name="note" class="inp" maxlength="140" placeholder="Note for Joury, e.g. Let's master Rounding before dinner!" value="${esc(control?.focus_note || '')}"><button class="btn bg-amber-500 text-white">Send mission</button></form>
+    <input name="note" class="inp" maxlength="140" placeholder="Note for Joury, e.g. Let's master Rounding before dinner!" value="${esc(control?.focus_note || '')}">
+    <label class="text-sm font-semibold flex items-center gap-2">Bonus points for finishing one practice round<input name="pts" type="number" min="0" max="10000" step="5" class="inp w-28" value="${control?.mission_points || 0}"></label>
+    ${control?.focus_chapter && control?.mission_points ? `<div class="text-xs text-slate-500">Current mission pays <b>${control.mission_points}</b> points${rows.some(r => r.mode === 'mission' && r.user_answer === control.mission_id) ? ' · <b class="text-emerald-600">✓ Joury completed it</b>' : ' · not completed yet'}</div>` : ''}
+    <button class="btn bg-amber-500 text-white">Send mission</button></form>
     <h3 class="font-extrabold mt-6 mb-2">🔓 Unlocked chapters</h3><form id="unlockF"><div class="grid grid-cols-2 gap-1 text-sm max-h-56 overflow-y-auto">${D.CHAPTERS.map(c => `<label class="flex items-center gap-2 py-1"><input type="checkbox" name="u" value="${c.id}" ${unl.includes(c.id) ? 'checked' : ''}> ${c.num}. ${esc(c.title)}${D.hasGenerator(c.id) ? '' : ' <span class="text-xs text-slate-400">(custom only)</span>'}</label>`).join('')}</div><button class="btn bg-slate-800 text-white mt-3">Save unlocked chapters</button></form></div>
   <div class="card p-5"><h3 class="font-extrabold mb-3">➕ Push a workbook question</h3><form id="qF" class="flex flex-col gap-3">
     <div class="grid grid-cols-2 gap-2"><select name="chapter" id="qCh" class="inp">${chOpts('ch1')}</select><select name="lesson" id="qL" class="inp"></select></div>
@@ -152,7 +156,7 @@ function renderDash(newId) {
   ${wishes.filter(w => w.status === 'pending').length ? `<div class="card p-4 mb-3 border-l-4 border-amber-400 bg-amber-50 flex flex-wrap items-center gap-3"><span class="text-2xl">💖</span><div class="flex-1"><b>Joury added ${wishes.filter(w => w.status === 'pending').length} wish${wishes.filter(w => w.status === 'pending').length > 1 ? 'es' : ''}</b>: choose a points goal for each.</div><a href="#rewards" class="btn bg-amber-500 text-white text-sm">Set goals</a></div>` : ''}
   ${wishes.filter(w => w.status === 'claimed').map(w => `<div class="card p-4 mb-3 border-l-4 border-pink-400 bg-pink-50 flex flex-wrap items-center gap-3"><span class="text-2xl">🎁</span><div class="flex-1"><b>Joury claimed a reward:</b> ${esc(w.title)} (${Number(w.price_egp)} EGP, ${esc(msTitle(w.milestone_id))})</div><a href="#rewards" class="btn bg-pink-500 text-white text-sm">Review</a></div>`).join('')}
   ${A.weak.length ? `<section class="card p-4 mb-4 border-l-4 border-rose-400"><h2 class="font-extrabold mb-2">⚠️ Needs attention</h2><div class="flex flex-wrap gap-2">${A.weak.slice(0, 8).map(w => `<span class="text-sm bg-rose-50 text-rose-800 px-3 py-1.5 rounded-lg"><b>Ch ${ch(w.cid).num}</b> ${esc(ch(w.cid).lessons[w.li] || '')} — ${w.p}% (${w.a} tries)</span>`).join('')}</div></section>` : ''}
-  <section class="grid md:grid-cols-5 gap-4 mb-4"><div class="card p-5 md:col-span-2"><h2 class="font-extrabold mb-3">Last 14 days</h2>${chart14()}</div><div class="card p-5 md:col-span-3"><h2 class="font-extrabold mb-3">Mastery by chapter & lesson <span class="text-xs font-normal text-slate-500">(first-try %)</span></h2>${heatmap(A)}</div></section>
+  <section class="grid md:grid-cols-5 gap-4 mb-4"><div class="card p-5 md:col-span-2"><h2 class="font-extrabold mb-3">Last 14 days</h2>${chart14(rows.filter(r => r.mode !== 'mission'))}</div><div class="card p-5 md:col-span-3"><h2 class="font-extrabold mb-3">Mastery by chapter & lesson <span class="text-xs font-normal text-slate-500">(first-try %)</span></h2>${heatmap(A)}</div></section>
   <section class="card p-5 mb-4"><h2 class="font-extrabold mb-3">Live activity</h2>${logTable(newId)}</section>
   <section id="rewards" class="mb-6">${rewardsPanel()}</section>
   <section id="ctrl" class="mb-10"><h2 class="font-extrabold text-lg mb-3">Remote control</h2>${controls()}</section>`;
@@ -172,7 +176,7 @@ function wireForms() {
   wireRewards();
   lessonOpts(); $('#qCh').onchange = lessonOpts;
   $('#qType').onchange = e => $('#optsBox').classList.toggle('hidden', e.target.value !== 'mcq');
-  $('#focusF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); await save('control', { focus_chapter: f.get('ch') || null, focus_note: f.get('note') || null, updated_at: new Date().toISOString() }, 'Mission sent ✓'); };
+  $('#focusF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); await save('control', { focus_chapter: f.get('ch') || null, focus_note: f.get('note') || null, mission_points: f.get('ch') ? Math.max(0, +f.get('pts') || 0) : 0, mission_id: f.get('ch') ? 'm' + Date.now() : null, updated_at: new Date().toISOString() }, 'Mission sent ✓'); };
   $('#unlockF').onsubmit = async e => { e.preventDefault(); await save('control', { unlocked: new FormData(e.target).getAll('u'), updated_at: new Date().toISOString() }, 'Chapters updated ✓'); };
   $('#qF').onsubmit = async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); let visual = null; const vp = (f.vp || '').split(',').map(s => s.trim()).filter(Boolean);

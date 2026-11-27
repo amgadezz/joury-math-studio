@@ -41,6 +41,8 @@ create table if not exists control (
 );
 insert into control (id) values (1) on conflict do nothing;
 alter table control add column if not exists updated_by text;
+alter table control add column if not exists mission_points int not null default 0 check (mission_points between 0 and 10000);
+alter table control add column if not exists mission_id text;   -- new id each time a mission is sent, so each mission pays out once
 
 create table if not exists custom_questions (
   id bigint generated always as identity primary key,
