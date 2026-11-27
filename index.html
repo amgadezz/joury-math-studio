@@ -197,10 +197,29 @@ function homeView() {
   </div>
   ${chatCard()}
   ${rewardTeaser()}
-  <h2 class="font-extrabold text-lg mb-2">Term 1 chapters</h2>
-  <div class="grid grid-cols-2 gap-3 mb-6">${D.CHAPTERS.filter(c => TERM1.includes(c.id)).map(chapterCard).join('')}</div>
-  <h2 class="font-extrabold text-lg mb-2">Later this year</h2>
-  <div class="grid grid-cols-2 gap-3">${later.map(chapterCard).join('')}</div>`;
+  <button data-go="chapters" class="w-full card p-4 flex items-center gap-3 text-left"><span class="text-3xl">📚</span><div class="flex-1"><div class="font-extrabold">Chapters</div><div class="text-sm text-slate-500">${TERM1.filter(id => prog(id).progress >= 100).length}/${TERM1.length} Term 1 chapters complete</div></div><span class="text-slate-300 text-xl">›</span></button>`;
+}
+
+let chTerm = 'now';
+function chaptersView() {
+  const open = D.CHAPTERS.filter(c => TERM1.includes(c.id) || unlocked().includes(c.id)), later = D.CHAPTERS.filter(c => !open.includes(c));
+  const list = chTerm === 'now' ? open : later;
+  return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">📚 Chapters</h1></div>
+  <div class="grid grid-cols-2 gap-1 p-1 bg-white card mb-4 sticky top-2 z-20">${[['now', `✏️ My chapters (${open.length})`], ['later', `🔒 Later (${later.length})`]].map(([k, l]) => `<button data-chterm="${k}" class="py-2.5 rounded-2xl text-sm font-bold ${chTerm === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>
+  <div class="grid grid-cols-2 gap-3">${list.map(chapterCard).join('') || '<div class="col-span-2 text-center text-slate-400 py-8">Nothing here yet</div>'}</div>`;
+}
+
+// ---------- bottom tab bar ----------
+const NAV = [['home', '🏠', 'Home'], ['chapters', '📚', 'Chapters'], ['messages', '💌', 'Chat'], ['rewards', '🎁', 'Wishlist'], ['profile', '😊', 'Me']];
+const NAV_VIEWS = ['home', 'chapters', 'messages', 'rewards', 'profile'];
+function navBar() {
+  const unread = chatReady && DB.me() ? Chat.unread(DB.me().id).length : 0;
+  const items = NAV.filter(([k]) => DB.configured || !['messages', 'rewards'].includes(k));
+  return `<nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200" style="padding-bottom:env(safe-area-inset-bottom)"><div class="max-w-xl mx-auto grid" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
+    ${items.map(([k, i, l]) => `<button data-go="${k}" class="relative flex flex-col items-center justify-center gap-0.5 py-2 ${view.name === k ? 'text-indigo-600' : 'text-slate-500'}" style="min-height:62px" aria-label="${l}">
+      <span class="text-2xl leading-none ${view.name === k ? 'scale-110' : 'opacity-80'}">${i}</span><span class="text-[11px] font-bold">${l}</span>
+      ${k === 'messages' ? `<span id="navChat" class="${unread ? '' : 'hidden'} absolute top-1 left-1/2 ml-2 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold grid place-items-center">${unread}</span>` : ''}
+      ${view.name === k ? '<span class="absolute top-0 inset-x-6 h-1 rounded-b-full bg-indigo-600"></span>' : ''}</button>`).join('')}</div></nav>`;
 }
 
 function rewardTeaser() {
@@ -231,7 +250,7 @@ function wishRow(w, can) {
     ${EDITABLE.includes(w.status) ? `<button data-editwish="${w.id}" class="px-3 py-3 text-lg" aria-label="Edit">✏️</button><button data-unwish="${w.id}" class="px-2 py-3 text-slate-400" aria-label="Remove">✕</button>` : ''}</div>`;
 }
 function rewardsView() {
-  const back = `<div class="py-4 flex items-center justify-between"><button data-go="home" class="btn px-4 bg-white card">← Back</button>${syncPill()}</div>`;
+  const back = `<div class="pt-4 pb-3 flex items-center justify-between"><h1 class="text-2xl font-extrabold">🎁 Wishlist</h1>${syncPill()}</div>`;
   if (!DB.configured) return back + `<div class="card p-6 text-center text-slate-500">The wishlist needs the cloud connection.</div>`;
   if (!RW) return back + `<div class="card p-6 text-center text-slate-500">${RWerr ? 'The wishlist is not ready yet — ask your parent to finish setting it up. 🛠️' : 'Loading your wishlist… (needs internet)'}</div>`;
   const P = points(), ms = RW.milestones;
@@ -255,7 +274,7 @@ function rewardsView() {
 
 function chapterView(id) {
   const c = chapter(id), P = prog(id), T = D.LESSON_TARGET;
-  return `<div class="py-4"><button data-go="home" class="btn px-4 bg-white card">← Back</button></div>
+  return `<div class="py-4"><button data-go="chapters" class="btn px-4 bg-white card">← Back</button></div>
   <div class="card p-5 mb-4"><div class="text-4xl">${c.icon}</div><div class="text-sm font-semibold text-indigo-600 mt-2">Chapter ${c.num}</div><h1 class="text-2xl font-extrabold">${esc(c.title)}</h1>
   <div class="mt-3 h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${P.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${P.progress}%"></div></div>
   <div class="flex justify-between text-sm text-slate-600 mt-1"><span><b>${P.progress}% done</b> · ${P.completeLessons}/${P.available} lessons complete</span><span>${P.accuracy == null ? '' : P.accuracy + '% accuracy'}</span></div>
@@ -326,14 +345,17 @@ function profileView() {
     ['⚡', '10 in a row', S.best >= 10], ['🧠', '25 in a row', S.best >= 25], ['⭐', '1000 XP', S.xp >= 1000],
     ...D.CHAPTERS.filter(c => TERM1.includes(c.id)).map(c => [c.icon, 'Ch ' + c.num + ' master', mastered(c.id)]),
   ];
-  return `<div class="py-4"><button data-go="home" class="btn px-4 bg-white card">← Back</button></div>
-  <div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">🎨 My theme</h2><p class="text-sm text-slate-500 mb-3">Pick the colours you like best!</p>${Avatar.themePicker(S.theme)}</div>
-  <div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">✨ Make your avatar</h2>${Avatar.builder(S.av)}</div>
-  <div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${S.xp}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
+  const tabs = [['me', '🏅 My badges'], ['avatar', '✨ Avatar'], ['theme', '🎨 Theme']];
+  return `<div class="pt-4 pb-3 flex items-center gap-3">${Avatar.html(S.av, 56)}<div class="flex-1 min-w-0"><h1 class="text-2xl font-extrabold truncate">${esc(DB.me()?.name || 'Joury')}</h1><div class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</div></div></div>
+  <div class="grid grid-cols-3 gap-1 p-1 bg-white card mb-4 sticky top-2 z-20">${tabs.map(([k, l]) => `<button data-ptab="${k}" class="py-2.5 rounded-2xl text-sm font-bold ${pTab === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>
+  ${pTab === 'theme' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">🎨 My theme</h2><p class="text-sm text-slate-500 mb-3">Pick the colours you like best!</p>${Avatar.themePicker(S.theme)}</div>` : ''}
+  ${pTab === 'avatar' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">✨ Make your avatar</h2>${Avatar.builder(S.av)}</div>` : ''}
+  ${pTab === 'me' ? `<div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${S.xp}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
   ${chatReady && Chat.badges().length ? `<div class="card p-5 mb-4 bg-gradient-to-br from-indigo-50 to-pink-50"><h2 class="font-extrabold mb-3">💝 From my family</h2><div class="grid grid-cols-3 gap-3">${Chat.badges().slice().reverse().map(m => `<div class="text-center p-2 rounded-2xl bg-white"><div class="text-4xl">${esc(m.badge?.icon || '🏅')}</div><div class="text-xs font-bold mt-1">${esc(m.badge?.title || '')}</div><div class="text-[11px] text-slate-500">from ${esc(m.sender_name || '')}</div></div>`).join('')}</div></div>` : ''}
   <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>
-  ${DB.me() ? `<div class="text-center mt-6 text-sm text-slate-500">Logged in as <b>${esc(DB.me().name)}</b><br><button data-act="logout" class="btn px-6 mt-2 bg-white border-2 border-slate-200 text-slate-600">Log out</button></div>` : ''}`;
+  ${DB.me() ? `<div class="text-center mt-6 text-sm text-slate-500">Logged in as <b>${esc(DB.me().name)}</b><br><button data-act="logout" class="btn px-6 mt-2 bg-white border-2 border-slate-200 text-slate-600">Log out</button></div>` : ''}` : ''}`;
 }
+let pTab = 'me';
 
 function loginView(msg) {
   return `<div class="min-h-[85vh] flex flex-col justify-center">
@@ -360,7 +382,8 @@ async function doLogin(form) {
 
 function render() {
   const v = view.name;
-  $('#app').innerHTML = v === 'login' ? loginView() : v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : v === 'rewards' ? rewardsView() : v === 'messages' ? messagesView() : profileView();
+  $('#app').innerHTML = v === 'login' ? loginView() : v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : v === 'chapters' ? chaptersView() : v === 'rewards' ? rewardsView() : v === 'messages' ? messagesView() : profileView();
+  if (NAV_VIEWS.includes(v) && v !== 'login') $('#app').insertAdjacentHTML('beforeend', navBar());
   const inp = $('#ans'); if (inp && !inp.disabled) inp.focus({ preventScroll: true });
   if (v === 'messages') { const t = $('#thread'); if (t) t.scrollTop = t.scrollHeight; markChatRead(); }
 }
@@ -409,6 +432,8 @@ document.addEventListener('click', e => {
   else if (d.claim) { if (confirm('Claim this reward? Your parent will be told.')) DB.setWishStatus(+d.claim, 'claimed').then(e => { if (e) toast('Could not claim — try again'); else { toast('Claimed! 🎉 Waiting for your parent'); celebrate(true); } loadRewards(); }); }
   else if (d.act === 'peek') { const p = $('#lp'); p.type = p.type === 'password' ? 'text' : 'password'; }
   else if (d.act === 'logout') { if (confirm('Log out? Your progress is saved.')) DB.signOut().then(() => { view = { name: 'login' }; render(); }); }
+  else if (d.ptab) { pTab = d.ptab; render(); }
+  else if (d.chterm) { chTerm = d.chterm; render(); }
   else if (d.sticker) sendMsg(d.sticker);
   else if (d.editwish) { editWish = +d.editwish; render(); }
   else if (d.canceledit) { editWish = null; render(); }
@@ -484,6 +509,7 @@ function onChat(type, m) {
 function refreshChatUI() {
   if (view.name === 'messages') { const t = $('#thread'); if (t) { const atBottom = t.scrollHeight - t.scrollTop - t.clientHeight < 80; t.innerHTML = chatReady ? Chat.thread(DB.me().id) : ''; if (atBottom) t.scrollTop = t.scrollHeight; } }
   else if (view.name === 'home') { const el = $('#chatCard'); if (el) el.outerHTML = chatCard(); }
+  const nb = $('#navChat'); if (nb && chatReady) { const n = Chat.unread(DB.me()?.id).length; nb.textContent = n; nb.classList.toggle('hidden', !n); }
 }
 function markChatRead() { if (!chatReady) return; const ids = Chat.unread(DB.me()?.id).map(m => m.id); if (ids.length) Chat.markRead(ids); }
 async function sendMsg(body) {
@@ -497,8 +523,8 @@ function chatCard() {
   return `<button id="chatCard" data-go="messages" class="w-full text-left card p-4 mb-4 flex items-center gap-3 ${n ? 'border-2 border-indigo-300' : ''}"><span class="text-3xl">💌</span><div class="flex-1"><div class="font-extrabold">Messages</div><div class="text-sm text-slate-500">${n ? `${n} new from your family!` : 'Chat with Mom & Dad'}</div></div>${n ? `<span class="min-w-[28px] h-7 px-2 rounded-full bg-rose-500 text-white font-bold grid place-items-center">${n}</span>` : '<span class="text-slate-300 text-xl">›</span>'}</button>`;
 }
 function messagesView() {
-  return `<div class="flex flex-col" style="height:calc(100dvh - 16px)">
-  <div class="py-3 flex items-center gap-3"><button data-go="home" class="btn px-4 bg-white card">← Back</button><h1 class="font-extrabold text-lg flex-1">💌 Family chat</h1>${syncPill()}</div>
+  return `<div class="flex flex-col" style="height:calc(100dvh - 78px - env(safe-area-inset-bottom))">
+  <div class="py-3 flex items-center gap-3"><h1 class="font-extrabold text-2xl flex-1">💌 Family chat</h1>${syncPill()}</div>
   <div id="thread" class="flex-1 overflow-y-auto px-1 pb-2">${chatReady ? Chat.thread(DB.me().id) : '<div class="text-center text-slate-400 py-10">Loading messages…</div>'}</div>
   <div class="flex gap-1.5 overflow-x-auto py-2">${Chat.STICKERS.map(s => `<button data-sticker="${s}" class="text-2xl w-12 h-12 rounded-2xl bg-white card shrink-0">${s}</button>`).join('')}</div>
   <form id="msgForm" class="flex gap-2 pb-2"><input id="msgIn" maxlength="500" autocomplete="off" class="flex-1 min-w-0 border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-lg" style="min-height:52px" placeholder="Write a message…"><button class="btn bg-indigo-600 text-white px-5">Send</button></form></div>`;
