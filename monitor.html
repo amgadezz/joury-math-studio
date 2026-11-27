@@ -11,12 +11,12 @@
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
-<script src="config.js?v=202611272239"></script>
-<script src="avatar.js?v=202611272239"></script>
-<script src="app-data.js?v=202611272239"></script>
-<script src="app-data-phase2.js?v=202611272239"></script>
-<script src="db.js?v=202611272239"></script>
-<script src="messages.js?v=202611272239"></script>
+<script src="config.js?v=202611272312"></script>
+<script src="avatar.js?v=202611272312"></script>
+<script src="app-data.js?v=202611272312"></script>
+<script src="app-data-phase2.js?v=202611272312"></script>
+<script src="db.js?v=202611272312"></script>
+<script src="messages.js?v=202611272312"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; min-height: 100vh; }
   .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -177,7 +177,8 @@ function controls() {
     <div class="text-xs text-slate-500">Diagram values — number line: <code>min,max,mark</code> (e.g. 4.5,4.6,4.567) · place value: <code>number</code> · bar model: <code>part,part</code></div>
     <button class="btn bg-indigo-600 text-white">Push to Joury's app</button></form>
     ${customQs.length ? `<h4 class="font-bold mt-5 mb-2 text-sm">Pushed questions (${customQs.filter(q => q.active).length} active)</h4><div class="max-h-48 overflow-y-auto text-sm flex flex-col gap-1">${customQs.map(q => `<div class="flex items-center gap-2 ${q.active ? '' : 'opacity-40'}"><span class="text-xs text-slate-500 shrink-0">Ch ${ch(q.chapter).num}</span>${q.difficulty ? `<span class="text-[11px] shrink-0" title="level">${'⭐'.repeat(q.difficulty)}</span>` : ''}<span class="text-[11px] shrink-0 px-1.5 rounded ${q.source === 'photo-ai' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${q.source === 'photo-ai' ? '🤖 AI' : '👪'}${q.status && q.status !== 'approved' ? ' · ' + q.status : ''}</span><span class="flex-1 truncate">${esc(q.prompt)}</span><button data-qvis="${q.id}" title="${q.visual ? 'Diagram: view / change' : 'Add a diagram'}" class="text-xs font-bold px-2 py-1 rounded ${q.visual ? 'text-emerald-700 bg-emerald-50' : 'text-indigo-600 bg-indigo-50'}">🖼️${q.visual ? ' ✓' : ' +'}</button><button data-toggle="${q.id}" data-active="${q.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${q.active ? 'Hide' : 'Show'}</button></div>`).join('')}</div>` : ''}
-  </div></div>`;
+  </div>
+  <div class="card p-5 md:col-span-2 border-2 border-rose-200 bg-rose-50/40 flex flex-wrap items-center justify-between gap-4"><div class="flex-1 min-w-[240px]"><h3 class="font-extrabold text-rose-700">🧹 Start fresh (reset Joury's progress)</h3><p class="text-xs text-slate-600 mt-1">Deletes all answers/XP/Star Coins, chat messages, gifts/badges/deductions, wishes, Ask-for-help problems and active mission — and clears Joury's phone cache next time she opens the app.<br><b>Keeps:</b> accounts, avatars, milestones, unlocked chapters, pushed/approved questions and your parent photo library.</p></div><button type="button" id="resetBtn" class="btn bg-rose-600 text-white text-sm shrink-0">🧹 Reset Joury's progress…</button></div></div>`;
 }
 
 function renderDash(newId) {
@@ -532,7 +533,7 @@ function wireTop() {
   document.querySelectorAll('[data-goprob]').forEach(b => b.onclick = () => showTab('problems'));
   document.querySelectorAll('[data-mtab]').forEach(b => b.onclick = () => showTab(b.dataset.mtab));
   if ($('#myAv')) $('#myAv').onclick = openAvatar;
-  $('#refresh').onclick = async () => { if (DB.configured) await loadAll(); else rows = localRows(); renderDash(); };
+  $('#refresh').onclick = async () => { if (DB.configured) { await Promise.all([loadAll(), loadProbs(), chatOn ? Chat.load() : null]); probsEl = null; if (chatOn) { drawThread(true); fabBadge(); } } else rows = localRows(); renderDash(); };
   $('#csv').onclick = () => { const cols = ['created_at', 'mode', 'chapter', 'lesson', 'question', 'user_answer', 'correct_answer', 'is_correct', 'first_try', 'hint_used', 'tries', 'time_ms']; const csv = [cols.join(',')].concat(rows.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = `joury-math-${dkey(Date.now())}.csv`; a.click(); };
   if ($('#out')) $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
 }
@@ -542,7 +543,8 @@ function wireForms() {
   wireRewards();
   lessonOpts(); $('#qCh').onchange = lessonOpts;
   $('#qType').onchange = e => $('#optsBox').classList.toggle('hidden', e.target.value !== 'mcq');
-  $('#focusF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); await save('control', { focus_chapter: f.get('ch') || null, focus_note: f.get('note') || null, mission_points: f.get('ch') ? Math.max(0, +f.get('pts') || 0) : 0, mission_id: f.get('ch') ? 'm' + Date.now() : null, updated_at: new Date().toISOString() }, 'Mission sent ✓'); };
+  $('#focusF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target), rtag = (control?.mission_id || '').match(/^(r\d+:)/)?.[1] || ''; await save('control', { focus_chapter: f.get('ch') || null, focus_note: f.get('note') || null, mission_points: f.get('ch') ? Math.max(0, +f.get('pts') || 0) : 0, mission_id: f.get('ch') ? rtag + 'm' + Date.now() : (rtag || null), updated_at: new Date().toISOString() }, 'Mission sent ✓'); };
+  if ($('#resetBtn')) $('#resetBtn').onclick = resetProgress;
   $('#unlockF').onsubmit = async e => { e.preventDefault(); await save('control', { unlocked: new FormData(e.target).getAll('u'), updated_at: new Date().toISOString() }, 'Chapters updated ✓'); };
   $('#qF').onsubmit = async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); let visual = null; const vp = (f.vp || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -596,6 +598,35 @@ function wireRewards() {
 }
 function pvCfg(n) { const tmp = { ...D }; const q = { type: 'placevalue' }; const s = String(n).replace(/,/g, ''); const [i, d = ''] = s.split('.'); const INT = ['O', 'T', 'H', 'Th', 'TTh', 'HTh', 'M', 'TM', 'HM', 'B', 'TB', 'HB'], DEC = ['t', 'h', 'th'];
   const cols = INT.slice(0, i.length).reverse().concat(d ? ['•'] : [], DEC.slice(0, d.length)); return { cols, rows: [i.split('').concat(d ? ['•'] : [], d.split(''))] }; }
+async function resetProgress() {
+  const ok = prompt('Type RESET to delete:\n• All answers, XP & Star Coins\n• All chat messages, gifts, badges & deductions\n• All wishes\n• All Ask-for-help problems\n• Active mission\n\nKEPT: accounts, avatars, milestones, unlocked chapters, pushed/approved questions & parent photo library.');
+  if ((ok || '').trim().toUpperCase() !== 'RESET') return;
+  const btn = $('#resetBtn'); if (btn) { btn.disabled = true; btn.textContent = '⏳ Resetting…'; }
+  try {
+    let { data: sp, error: pe } = await sb.from('problem_images').select('id, path').or('source.eq.student,path.like.student/%');
+    if (pe) ({ data: sp } = await sb.from('problem_images').select('id, path').like('path', 'student/%'));
+    const ids = (sp || []).map(x => x.id), paths = (sp || []).map(x => x.path).filter(Boolean);
+    for (let i = 0; i < paths.length; i += 100) await sb.storage.from('problems').remove(paths.slice(i, i + 100));
+    await sb.from('custom_questions').delete().neq('status', 'approved');
+    await sb.from('problem_solutions').delete().gte('photo_id', 0);
+    if (ids.length) await sb.from('problem_images').delete().in('id', ids);
+    const [wR, mR, aR, cR] = await Promise.all([
+      sb.from('wishlist').delete().gte('id', 0),
+      sb.from('messages').delete().gte('id', 0),
+      sb.from('attempts').delete().gte('id', 0),
+      sb.from('control').update({ focus_chapter: null, focus_note: null, mission_points: 0, mission_id: 'r' + Date.now() + ':', updated_at: new Date().toISOString() }).eq('id', 1),
+    ]);
+    const err = wR.error || mR.error || aR.error || cR.error;
+    if (err) throw err;
+    try { localStorage.removeItem('joury_math_y6_t1_v1'); localStorage.removeItem('joury_sync_queue_v1'); } catch {}
+    if (chatOn) { await Chat.load(); drawThread(true); fabBadge(); }
+    await loadAll(); await loadProbs(); probsEl = null; renderDash();
+    toast('🧹 Reset complete! Accounts, avatars, milestones, questions & parent photos kept ✓');
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = "🧹 Reset Joury's progress…"; }
+    alert('Reset error: ' + (e.message || e));
+  }
+}
 async function save(table, patch, msg) { const { error } = await sb.from(table).update(patch).eq('id', 1); if (error) return alert(error.message); control = await DB.getControl(); toast(msg); renderDash(); }
 function toast(m) { const t = document.createElement('div'); t.className = 'fixed bottom-6 right-6 bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg z-50'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2500); }
 

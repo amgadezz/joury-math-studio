@@ -13,15 +13,15 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="avatar.js?v=202611272239"></script>
+<script src="avatar.js?v=202611272312"></script>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611272239"></script>
-<script src="app-data.js?v=202611272239"></script>
-<script src="app-data-phase2.js?v=202611272239"></script>
-<script src="db.js?v=202611272239"></script>
-<script src="messages.js?v=202611272239"></script>
+<script src="config.js?v=202611272312"></script>
+<script src="app-data.js?v=202611272312"></script>
+<script src="app-data-phase2.js?v=202611272312"></script>
+<script src="db.js?v=202611272312"></script>
+<script src="messages.js?v=202611272312"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; min-height: 100vh; background-attachment: fixed !important; }
   .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
@@ -79,11 +79,25 @@ async function pullCloud() {
   if (!DB.configured) return;
   try {
     const [ctl, qs] = await Promise.all([DB.getControl(), DB.getCustomQuestions()]);
-    if (ctl) S.control = ctl;
+    let didReset = false;
+    if (ctl) {
+      const rtag = (ctl.mission_id || '').match(/^(r\d+):/)?.[1] || null;
+      if (rtag && S.resetTag !== rtag) {
+        DB.clearQueue();
+        const av = S.av, locked = (Avatar.THEMES[S.theme]?.level || 0) > 1, theme = locked ? 'classic' : S.theme;
+        S = Object.assign(fresh(), { av, theme, resetTag: rtag, lastLv: 1 });
+        if (locked) { Avatar.applyTheme(theme); saveLook(); }
+        RW = null; editWish = null; quiz = null;
+        if (!NAV_VIEWS.includes(view.name)) view = { name: 'home' };
+        didReset = true;
+      }
+      S.control = ctl;
+    }
     S.custom = (qs || []).map(q => ({ id: 'c' + q.id, chapter: q.chapter, lesson: q.lesson || 0, difficulty: q.difficulty || 2, type: q.type, prompt: q.prompt, answer: q.answer, options: q.type === 'mcq' ? (q.options || []).filter(Boolean) : undefined, steps: (q.steps || []).filter(Boolean), visual: q.visual, custom: true }));
     persist(); setSync((await DB.flush()).ok ? 'ok' : 'offline');
     await loadRewards();
-    if (view.name === 'home') render();
+    if (didReset) { if (chatReady) loadChat(); if (help.ready) loadHelp(); render(); }
+    else if (view.name === 'home') render();
   } catch { setSync('offline'); }
 }
 let RWerr = false;
@@ -474,7 +488,7 @@ function mockPickView() {
 function profileView() {
   const badges = [
     ['🎯', 'First 10', S.total >= 10], ['💯', '100 answers', S.total >= 100], ['🚀', '500 answers', S.total >= 500], ['🔥', '7-day streak', S.dayStreak >= 7],
-    ['⚡', '10 in a row', S.best >= 10], ['🧠', '25 in a row', S.best >= 25], ['⭐', '1000 XP', S.xp >= 1000],
+    ['⚡', '10 in a row', S.best >= 10], ['🧠', '25 in a row', S.best >= 25], ['⭐', '1000 XP', points().earned >= 1000],
     ...D.CHAPTERS.filter(c => TERM1.includes(c.id)).map(c => [c.icon, 'Ch ' + c.num + ' master', mastered(c.id)]),
   ];
   const tabs = [['me', '🏅 My badges'], ['avatar', '✨ Avatar'], ['theme', '🎨 Theme']];
@@ -482,7 +496,7 @@ function profileView() {
   <div class="grid grid-cols-3 gap-1 p-1 bg-white card mb-4 sticky top-2 z-20">${tabs.map(([k, l]) => `<button data-ptab="${k}" class="py-2.5 rounded-2xl text-sm font-bold ${pTab === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>
   ${pTab === 'theme' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">🎨 My theme</h2><p class="text-sm text-slate-500 mb-3">Pick the colours you like best!</p>${Avatar.themePicker(S.theme, myLevel())}</div>` : ''}
   ${pTab === 'avatar' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">✨ Make your avatar</h2>${Avatar.builder(S.av)}</div>` : ''}
-  ${pTab === 'me' ? `<div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${S.xp}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
+  ${pTab === 'me' ? `<div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${points().earned}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
   ${chatReady && Chat.badges().length ? `<div class="card p-5 mb-4 bg-gradient-to-br from-indigo-50 to-pink-50"><h2 class="font-extrabold mb-3">💝 From my family</h2><div class="grid grid-cols-3 gap-3">${Chat.badges().slice().reverse().map(m => `<div class="text-center p-2 rounded-2xl bg-white"><div class="text-4xl">${esc(m.badge?.icon || '🏅')}</div><div class="text-xs font-bold mt-1">${esc(m.badge?.title || '')}</div><div class="text-[11px] text-slate-500">from ${esc(m.sender_name || '')}</div></div>`).join('')}</div></div>` : ''}
   <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>
   ${DB.me() ? `<div class="text-center mt-6 text-sm text-slate-500">Logged in as <b>${esc(DB.me().name)}</b><br><button data-act="logout" class="btn px-6 mt-2 bg-white border-2 border-slate-200 text-slate-600">Log out</button></div>` : ''}` : ''}`;
@@ -692,6 +706,7 @@ function subscribeHelp() {
       loadHelp();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'problem_solutions' }, () => loadHelp())
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'control' }, () => pullCloud())
     .subscribe();
 }
 const helpCounts = () => ({ sent: help.list.length, waiting: help.list.filter(x => x.help_status === 'waiting').length, answered: help.list.filter(x => x.help_status === 'answered').length });

@@ -29,6 +29,7 @@
   window.DB = {
     configured, client,
     pending: () => load().length,
+    clearQueue: () => save([]),
     me: () => me,
     // Returns { id, role, name } for the signed-in user, or null. Uses the cached profile when offline.
     async whoami() {

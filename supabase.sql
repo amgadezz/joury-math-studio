@@ -375,6 +375,7 @@ do $$ begin alter publication supabase_realtime add table wishlist; exception wh
 do $$ begin alter publication supabase_realtime add table messages; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table problem_images; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table problem_solutions; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table control; exception when duplicate_object then null; end $$;
 
 -- ============ STARTER MILESTONES ============
 insert into milestones (title, points, max_egp)
