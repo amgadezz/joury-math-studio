@@ -44,12 +44,25 @@
     if (cacheUri.size > 600) cacheUri.clear(); cacheUri.set(key, u); return u;
   }
 
-  const norm = (v) => (v && v.v === 2 ? norm2(v) : v && typeof v === 'object' && CHARS.includes(v.c) ? { c: v.c, bg: BGS.includes(v.bg) ? v.bg : DEFAULT.bg, a: ACCS.includes(v.a) ? v.a : '' } : { ...DEFAULT });
+  // ---------- v3: ready-made pictures (github.com/alohe/avatars, MIT; pinned commit) ----------
+  const PIC_BASE = 'https://cdn.jsdelivr.net/gh/alohe/avatars@a2ab6d008876133ac16a5484bf29aef22d42e4a0/png/';
+  const seq = (p, n) => Array.from({ length: n }, (_, i) => `${p}_${i + 1}`);
+  const PICS = [
+    ['✨ 3D', [...seq('memo', 35), ...seq('3d', 5)]],
+    ['🎨 Colourful', [...seq('vibrent', 27), ...seq('upstream', 22), ...seq('teams', 9)]],
+    ['😄 Cartoon', seq('toon', 10)],
+    ['✏️ Sketch', [...seq('notion', 15), ...seq('bluey', 10)]],
+  ];
+  const ALL_PICS = new Set(PICS.flatMap((c) => c[1]));
+  const picUrl = (id) => PIC_BASE + id + '.png';
+
+  const norm = (v) => (v && v.v === 3 ? { v: 3, id: ALL_PICS.has(v.id) ? v.id : 'memo_17' } : v && v.v === 2 ? norm2(v) : v && typeof v === 'object' && CHARS.includes(v.c) ? { c: v.c, bg: BGS.includes(v.bg) ? v.bg : DEFAULT.bg, a: ACCS.includes(v.a) ? v.a : '' } : { ...DEFAULT });
   const ring = (size) => `box-shadow:0 0 0 ${Math.max(2, size / 24)}px #fff, 0 2px 6px rgba(15,23,42,.15)`;
 
   // size in px
   function html(v, size = 48) {
     v = norm(v);
+    if (v.v === 3) return `<span class="avatar" style="display:inline-block;width:${size}px;height:${size}px;border-radius:50%;overflow:hidden;background:#EEF2FF;flex-shrink:0;${ring(size)}"><img src="${picUrl(v.id)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block" draggable="false"></span>`;
     if (v.v === 2) {
       const inner = lib ? `<img src="${uri(v)}" alt="" style="width:100%;height:100%;display:block" draggable="false">` : `<span style="font-size:${Math.round(size * 0.4)}px;opacity:.5">⏳</span>`;
       return `<span class="avatar" style="display:inline-grid;place-items:center;width:${size}px;height:${size}px;border-radius:50%;overflow:hidden;background:#${v.bg};flex-shrink:0;${ring(size)}">${inner}</span>`;
@@ -60,8 +73,15 @@
   // Builder markup; buttons carry data-av-c / data-av-bg / data-av-a
   function builder(v) {
     v = norm(v);
-    const mode = `<div class="flex gap-2 mb-2">${[['2', '🧑 Build a character'], ['1', '😀 Emoji']].map(([m, l]) => `<button type="button" data-av-mode="${m}" class="flex-1 py-2.5 rounded-xl text-sm font-bold ${String(v.v === 2 ? 2 : 1) === m ? 'bg-indigo-600 text-white' : 'bg-slate-100'}">${l}</button>`).join('')}</div>`;
-    return mode + (v.v === 2 ? builder2(v) : builder1(v));
+    const cur = String(v.v || 1);
+    const mode = `<div class="flex gap-2 mb-2">${[['3', '🖼️ Pictures'], ['2', '🧑 Build'], ['1', '😀 Emoji']].map(([m, l]) => `<button type="button" data-av-mode="${m}" class="flex-1 py-2.5 rounded-xl text-sm font-bold ${cur === m ? 'bg-indigo-600 text-white' : 'bg-slate-100'}">${l}</button>`).join('')}</div>`;
+    return mode + (v.v === 3 ? builder3(v) : v.v === 2 ? builder2(v) : builder1(v));
+  }
+  function builder3(v) {
+    const cat = PICS.find((c) => c[0] === ui.cat) || PICS.find((c) => c[1].includes(v.id)) || PICS[0];
+    return `<div class="flex justify-center py-3">${html(v, 132)}</div>
+      <div class="flex gap-1.5 overflow-x-auto pb-2">${PICS.map(([name]) => `<button type="button" data-av3-cat="${name}" class="shrink-0 px-3 py-2 rounded-full text-sm font-bold whitespace-nowrap ${name === cat[0] ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}">${name}</button>`).join('')}</div>
+      <div class="grid grid-cols-4 gap-2 mt-1">${cat[1].map((id) => `<button type="button" data-av3-id="${id}" aria-label="${id}" class="aspect-square rounded-full overflow-hidden bg-indigo-50 ${v.id === id ? 'ring-4 ring-indigo-500 ring-offset-2' : ''}"><img src="${picUrl(id)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover"></button>`).join('')}</div>`;
   }
   function builder2(v) {
     if (!lib) return `<div class="text-center py-10 text-slate-500">⏳ Loading the character builder…</div>`;
@@ -89,7 +109,12 @@
   // apply a builder click; returns new avatar or null
   function onClick(v, btn) {
     v = norm(v); const d = btn.dataset;
-    if (d.avMode != null) return d.avMode === '2' ? (v.v === 2 ? v : { ...DEFAULT2, ...(lastV2 || {}) }) : (v.v === 2 ? ((lastV2 = v), { ...DEFAULT }) : v);
+    if (d.avMode != null) {
+      const m = +d.avMode, cur = v.v || 1; if (m === cur) return v;
+      last[cur] = v; return last[m] || (m === 3 ? { v: 3, id: 'memo_17' } : m === 2 ? { ...DEFAULT2 } : { ...DEFAULT });
+    }
+    if (d.av3Cat != null) { ui.cat = d.av3Cat; return { ...v }; }
+    if (d.av3Id != null) return { v: 3, id: d.av3Id };
     if (d.av2Tab != null) { ui.tab = d.av2Tab; return { ...v }; }
     if (d.av2Key != null) { const nv = { ...v, [d.av2Key]: d.av2Val }; if (d.av2Key === 'glasses' && d.av2Val) ui.tab = 'glasses'; return nv; }
     if (d.av2Random != null) { const r = (a) => a[Math.floor(Math.random() * a.length)]; const nv = { v: 2 }; for (const k of Object.keys(P)) nv[k] = r(P[k]); nv.beard = Math.random() < 0.15 ? nv.beard : ''; nv.glasses = Math.random() < 0.4 ? nv.glasses : ''; return norm2(nv); }
@@ -124,7 +149,7 @@
       <span class="text-2xl">${t.icon}</span><span class="w-full h-2 rounded-full" style="background:linear-gradient(90deg,${t.p[400]},${t.p[700]})"></span><span class="text-xs font-bold" style="color:${t.p[800]}">${t.name}</span></button>`).join('')}</div>`;
   }
 
-  let lastV2 = null;
+  const last = {};   // remembers the last avatar made in each mode while switching tabs
   window.Avatar = { CHARS, BGS, ACCS, DEFAULT, DEFAULT2, norm, html, builder, onClick, onReady, ready, THEMES, applyTheme, tailwindColors, themePicker };
   applyTheme('classic');
 })();
