@@ -98,7 +98,7 @@ function record(q, userAns, ok, firstTry, mode) {
   ch.a++; l.a++; if (firstTry) { ch.c++; l.c++; }
   S.total++; if (ok) S.correct++;
   S.streak = firstTry ? S.streak + 1 : 0; S.best = Math.max(S.best, S.streak);
-  const xp = firstTry ? 10 : ok ? 5 : 1; S.xp += xp;
+  const xp = ok ? 5 : 0; S.xp += xp;
   const t = today();
   if (S.daily.date !== t) S.daily = { date: t, count: 0 };
   S.daily.count++;
@@ -217,7 +217,7 @@ function rewardsView() {
   const P = points(), ms = RW.milestones;
   return back + `<div class="card p-5 mb-4 text-center bg-gradient-to-br from-pink-50 to-amber-50"><div class="text-5xl">🎁</div><h1 class="text-2xl font-extrabold mt-1">My Wishlist</h1>
     <div class="text-4xl font-extrabold text-pink-600 mt-2">⭐ ${P.balance}</div><div class="text-sm text-slate-500">points to spend · ${P.earned} earned in total</div>
-    <div class="text-xs text-slate-500 mt-2">Earn points: 10 for right first time, 5 with a hint or 2nd try.</div></div>
+    <div class="text-xs text-slate-500 mt-2">Earn 5 points for every question you get right.</div></div>
   ${ms.length ? ms.map(m => { const ws = RW.wishes.filter(w => w.milestone_id === m.id), p = Math.min(100, Math.round(100 * P.balance / m.points)), can = P.balance >= m.points;
     return `<section class="card p-4 mb-3 ${can ? 'ring-2 ring-emerald-400' : ''}"><div class="flex items-center justify-between"><div><div class="font-extrabold text-lg">${esc(m.title)}</div><div class="text-sm text-slate-500">${m.points} points · gift up to <b>${m.max_egp} EGP</b></div></div><span class="text-2xl">${can ? '✨' : '🔒'}</span></div>
       <div class="h-3 bg-slate-100 rounded-full overflow-hidden mt-3"><div class="h-full ${can ? 'bg-emerald-500' : 'bg-gradient-to-r from-pink-400 to-amber-400'}" style="width:${p}%"></div></div><div class="text-xs text-slate-500 mt-1">${can ? 'You have enough points! 🎉' : `${m.points - P.balance} more points`}</div>

@@ -33,7 +33,7 @@ Open her app URL in Chrome, then **⋮ → Add to Home screen**. On her first lo
 - **Monitor**: new answers appear live. It shows mastery per chapter and lesson, weak-lesson alerts, a 14-day chart, time per question, hint usage, a mission, unlocked chapters, pushed questions and CSV export.
 
 ## Rewards & wishlist
-- Joury earns points as she practises (10 for right first time, 5 with a hint or 2nd try, 1 for trying).
+- Joury earns points as she practises (5 points for every correctly solved question).
 - In 🎁 My Wishlist she adds a wish (name, optional link, price in EGP) and can edit it until it's claimed.
 - A parent sets its goal by picking a milestone. **Only milestones whose EGP value covers the price can be chosen**, and the database enforces this. If she changes the price later, the wish goes back to the parent for a new goal.
 - When she has enough points she taps **Claim**, and a parent can Approve, Reject (her points come back) or Mark delivered.
