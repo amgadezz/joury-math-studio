@@ -58,6 +58,21 @@
     return svg(320, 300 + (v.label ? 40 : 0), b + (v.label ? `<rect x="40" y="295" width="240" height="32" rx="16" fill="${C.pri}"/>` + txt(160, 316, v.label, { w: 700, fill: '#fff', size: 13 }) : ''));
   };
 
+  // free-form shape from exact corner points (0–10 grid): concave shapes, irregular polygons, triangles
+  R.shape = (v) => {
+    const pts = v.points || []; if (pts.length < 3) return '';
+    const W = 340, H = 300, pad = 40, sx = (x) => pad + (x / 10) * (W - 2 * pad), sy = (y) => H - 50 - (y / 10) * (H - 50 - pad);
+    const P = pts.map(([x, y]) => [sx(x), sy(y)]), cx = P.reduce((s, p) => s + p[0], 0) / P.length, cy = P.reduce((s, p) => s + p[1], 0) / P.length;
+    let b = `<polygon points="${P.map((p) => p.join(',')).join(' ')}" fill="${C.soft}" stroke="${C.pri}" stroke-width="3" stroke-linejoin="round"/>`;
+    P.forEach(([x, y], i) => {
+      b += `<circle cx="${x}" cy="${y}" r="4.5" fill="${C.amb}"/>`;
+      const lab = (v.vertexLabels || [])[i]; if (lab) { const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1; b += txt(x + (dx / d) * 18, y + (dy / d) * 18 + 5, lab, { w: 800, size: 13, fill: C.rose }); }
+      const sl = (v.sideLabels || [])[i]; if (sl) { const [x2, y2] = P[(i + 1) % P.length], mx = (x + x2) / 2, my = (y + y2) / 2, dx = mx - cx, dy = my - cy, d = Math.hypot(dx, dy) || 1; b += txt(mx + (dx / d) * 16, my + (dy / d) * 16 + 5, sl, { size: 12, w: 700, fill: C.ink }); }
+    });
+    if (v.label) b += txt(W / 2, H - 14, v.label, { w: 700, fill: C.pri, size: 14 });
+    return svg(W, H, b);
+  };
+
   // ---------- ch5 BIDMAS ----------
   GEN.ch5 = [() => {
     const a = ri(2, 9), b = ri(2, 9), c = ri(2, 9), d = ri(1, 20), t = ri(0, 3);

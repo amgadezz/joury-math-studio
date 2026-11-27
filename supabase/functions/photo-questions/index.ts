@@ -38,7 +38,10 @@ const VISUAL_GUIDE = `- visual: a JSON string for ONE helpful diagram (or "" if 
   {"type":"areagrid","colHeads":["30","4"],"rowHeads":["20","5"],"cells":[["600","80"],["150","20"]],"summary":"34 × 25 = 850"}
   {"type":"venn","leftLabel":"Factors of 12","rightLabel":"Factors of 18","left":["4","12"],"both":["1","2","3","6"],"right":["9","18"]}
   {"type":"function","input":"n = 4","rule":"× 3 + 2","output":"14","summary":"3 × 4 + 2 = 14"}
-  {"type":"polygon","sides":6,"label":"hexagon: 6 sides"}
+  {"type":"polygon","sides":6,"label":"hexagon: 6 sides"}   (REGULAR polygons only: all sides and angles equal)
+  {"type":"shape","points":[[1,1],[5,4],[9,1],[5,9]],"vertexLabels":["A","B","C","D"],"sideLabels":["","","5 cm",""],"label":"concave quadrilateral"}
+     (ANY other polygon: give each corner as [x,y] on a 0–10 grid in order around the shape. Use it for concave shapes (a dent pointing inward),
+      irregular shapes, triangles (scalene, isosceles, right-angled), and shapes with labelled corners or side lengths.)
   {"type":"quadrilateral","shape":"rhombus","props":["4 equal sides","opposite angles equal"]}   (shape: square|rectangle|rhombus|parallelogram|trapezium|kite)
   {"type":"circle","r":5,"show":"radius"}   (show: radius|diameter|chord|circumference|centre)
   {"type":"averages","values":[3,5,5,8,9],"mode":"median","result":5}   (mode: mean|median|mode|range)
@@ -46,7 +49,13 @@ const VISUAL_GUIDE = `- visual: a JSON string for ONE helpful diagram (or "" if 
   {"type":"angle","deg":135,"label":"obtuse angle"}  or  {"type":"angle","total":180,"parts":[{"deg":70,"label":"70°"},{"deg":110,"label":"?"}]}
   {"type":"grid","size":10,"points":[{"x":3,"y":5,"label":"A"}]}
   {"type":"compass","from":"N","to":"E","label":"90° clockwise"}
-  The diagram must match the question's numbers exactly and must NOT reveal the final answer (use "?" for it).`;
+  DIAGRAM RULES (very important):
+  * The diagram must show EXACTLY what the question describes: the same number of sides, the same numbers, a dent if it says concave,
+    right angles if it says right-angled, equal sides if it says equal. Check this before answering.
+  * If the shape is not a regular polygon or one of the 6 named quadrilaterals, use "shape" with exact points.
+  * It must NOT reveal the final answer (write "?" where the answer would be). Never write the answer word in the label.
+  * Labels: at most 28 characters, plain words (e.g. "a 5-sided shape").
+  * If none of the formats can show the question accurately, use "" (no diagram). No diagram is better than a misleading one.`;
 
 const num = (v: unknown, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n * 1e6) / 1e6 : null; };
 const str = (v: unknown, n = 40) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -82,10 +91,19 @@ function cleanVisual(raw: unknown): Record<string, unknown> | null {
     }
     case "venn": return { type: "venn", leftLabel: str(v.leftLabel, 22), rightLabel: str(v.rightLabel, 22), left: strs(v.left, 8, 8), both: strs(v.both, 8, 8), right: strs(v.right, 8, 8) };
     case "function": { const o = { type: "function", input: str(v.input, 18), rule: str(v.rule, 22), output: str(v.output, 18), summary: str(v.summary, 44) }; return o.input || o.rule ? o : null; }
-    case "polygon": { const s = num(v.sides, 3, 10); return s ? { type: "polygon", sides: Math.round(s), label: str(v.label, 30) } : null; }
+    case "polygon": { const s = num(v.sides, 3, 10); return s ? { type: "polygon", sides: Math.round(s), label: str(v.label, 40) } : null; }
+    case "shape": {
+      const pts = (Array.isArray(v.points) ? v.points : []).slice(0, 12).map((p: any) => [num(Array.isArray(p) ? p[0] : p?.x, 0, 10), num(Array.isArray(p) ? p[1] : p?.y, 0, 10)]);
+      if (pts.length < 3 || pts.some((p: any) => p[0] == null || p[1] == null)) return null;
+      const uniq = new Set(pts.map((p: any) => p.join(","))); if (uniq.size < 3) return null;
+      const out: any = { type: "shape", points: pts, label: str(v.label, 40) };
+      const vl = strs(v.vertexLabels, pts.length, 6); if (vl.some(Boolean)) out.vertexLabels = vl;
+      const sl = strs(v.sideLabels, pts.length, 8); if (sl.some(Boolean)) out.sideLabels = sl;
+      return out;
+    }
     case "quadrilateral": {
       const shapes = ["square", "rectangle", "rhombus", "parallelogram", "trapezium", "kite"]; if (!shapes.includes(v.shape)) return null;
-      const out: any = { type: "quadrilateral", shape: v.shape, props: strs(v.props, 5, 34) };
+      const out: any = { type: "quadrilateral", shape: v.shape, props: strs(v.props, 5, 40) };
       if (Array.isArray(v.angles) && v.angles.length === 4) out.angles = v.angles.map((a: unknown) => (a === "?" ? "?" : num(a, 1, 359) ?? "?")); return out;
     }
     case "circle": { const show = ["radius", "diameter", "chord", "circumference", "centre"].includes(v.show) ? v.show : "radius"; return { type: "circle", r: num(v.r, 0, 1000) ?? "", show }; }
@@ -281,6 +299,7 @@ Rules for each question:
 - answer: exact and short (a number like 48 or 0.75, a fraction like 3/4, or a word); no units unless needed.
 - steps: exactly 3 short coaching steps that lead to the answer; the first step must be a hint that does not give the answer away.
 - Double-check every answer by calculation.
+- If a question asks the child to "look at" a shape, its visual MUST show that exact shape (otherwise rewrite the question so it does not need one).
 ${VISUAL_GUIDE}
 Chapters:\n${chList}`;
 
