@@ -5,17 +5,81 @@
   const ACCS = ['', '👓', '👑', '🎀', '🕶️', '🎧', '⭐', '🌈', '🎩', '🌸', '✨', '❤️', '🧢'];
   const DEFAULT = { c: '🦄', bg: '#FCE7F3', a: '👑' };
 
-  const norm = (v) => (v && typeof v === 'object' && CHARS.includes(v.c) ? { c: v.c, bg: BGS.includes(v.bg) ? v.bg : DEFAULT.bg, a: ACCS.includes(v.a) ? v.a : '' } : { ...DEFAULT });
+  // ---------- v2: build-your-own character (DiceBear "Avataaars", MIT) ----------
+  const LIB = { core: 'https://cdn.jsdelivr.net/npm/@dicebear/core@9.2.2/+esm', style: 'https://cdn.jsdelivr.net/npm/@dicebear/avataaars@9.2.2/+esm' };
+  const P = {   // part → choices (kid-friendly subset)
+    skin: ['ffdbb4', 'edb98a', 'f8d25c', 'fd9841', 'd08b5b', 'ae5d29', '614335'],
+    top: ['bigHair', 'bob', 'bun', 'curly', 'curvy', 'frida', 'fro', 'froBand', 'longButNotTooLong', 'miaWallace', 'straight01', 'straight02', 'straightAndStrand', 'dreads', 'dreads01', 'dreads02', 'frizzle', 'shaggy', 'shaggyMullet', 'shortCurly', 'shortFlat', 'shortRound', 'shortWaved', 'sides', 'theCaesar', 'theCaesarAndSidePart', 'shavedSides', 'hijab', 'turban', 'hat', 'winterHat1', 'winterHat02', 'winterHat03', 'winterHat04'],
+    hair: ['2c1b18', '4a312c', '724133', 'a55728', 'b58143', 'd6b370', 'c93305', 'ecdcbf', 'e8e1e1', 'f59797', '65c9ff', 'ff488e', 'a7ffc4', '5199e4'],
+    eyes: ['default', 'happy', 'wink', 'hearts', 'surprised', 'side', 'squint', 'closed', 'eyeRoll', 'winkWacky', 'cry'],
+    brows: ['default', 'defaultNatural', 'raisedExcited', 'raisedExcitedNatural', 'flatNatural', 'upDown', 'upDownNatural', 'sadConcerned', 'angryNatural', 'unibrowNatural'],
+    mouth: ['smile', 'twinkle', 'default', 'tongue', 'eating', 'serious', 'disbelief', 'concerned', 'screamOpen', 'grimace', 'sad'],
+    glasses: ['', 'prescription01', 'prescription02', 'round', 'kurt', 'wayfarers', 'sunglasses'],
+    glassColor: ['262e33', '3c4f5c', '25557c', '5199e4', 'ff488e', 'ff5c5c', 'a7ffc4', 'ffffb1', 'e6e6e6'],
+    beard: ['', 'beardLight', 'beardMedium', 'beardMajestic', 'moustacheFancy', 'moustacheMagnum'],
+    cloth: ['hoodie', 'shirtCrewNeck', 'shirtScoopNeck', 'shirtVNeck', 'graphicShirt', 'overall', 'collarAndSweater', 'blazerAndShirt', 'blazerAndSweater'],
+    clothColor: ['ff488e', 'ffafb9', 'ff5c5c', 'ffffb1', 'a7ffc4', '65c9ff', '5199e4', '25557c', '3c4f5c', '262e33', '929598', 'e6e6e6', 'ffffff'],
+    graphic: ['bear', 'deer', 'diamond', 'pizza', 'hola', 'cumbia'],
+    bg: ['FCE7F3', 'E0E7FF', 'DBEAFE', 'D1FAE5', 'FEF3C7', 'FFE4E6', 'EDE9FE', 'CCFBF1', 'FDE68A', '1E293B'],
+  };
+  const TABS = [ // [key, label, kind]  kind: shape = thumbnail previews, color = swatches
+    ['skin', '🖐️ Skin', 'color'], ['top', '💇 Hair & hats', 'shape'], ['hair', '🎨 Hair colour', 'color'], ['eyes', '👀 Eyes', 'shape'], ['brows', '🤨 Eyebrows', 'shape'],
+    ['mouth', '👄 Mouth', 'shape'], ['glasses', '👓 Glasses', 'shape'], ['glassColor', '🎨 Glasses colour', 'color'], ['beard', '🧔 Beard', 'shape'],
+    ['cloth', '👕 Clothes', 'shape'], ['clothColor', '🎨 Clothes colour', 'color'], ['graphic', '🐻 T-shirt picture', 'shape'], ['bg', '🖼️ Background', 'color'],
+  ];
+  const DEFAULT2 = { v: 2, skin: 'edb98a', top: 'longButNotTooLong', hair: '2c1b18', eyes: 'happy', brows: 'defaultNatural', mouth: 'smile', glasses: '', glassColor: '262e33', beard: '', cloth: 'hoodie', clothColor: 'ff488e', graphic: 'bear', bg: 'FCE7F3' };
+  let lib = null, ui = { tab: 'top' }; const waiters = [], cacheUri = new Map();
+  const ready = Promise.all([import(LIB.core), import(LIB.style)]).then(([core, style]) => { lib = { create: core.createAvatar, style }; waiters.splice(0).forEach((f) => { try { f(); } catch (e) { console.warn(e); } }); }).catch((e) => console.warn('avatar library failed to load', e));
+  const onReady = (f) => (lib ? f() : waiters.push(f));
+  const norm2 = (v) => { const o = { ...DEFAULT2 }; for (const k of Object.keys(P)) if (P[k].includes(v?.[k])) o[k] = v[k]; return o; };
+  function uri(v) {
+    const key = JSON.stringify(v); if (cacheUri.has(key)) return cacheUri.get(key);
+    const u = lib.create(lib.style, {
+      seed: 'studio', skinColor: [v.skin], top: [v.top], topProbability: 100, hairColor: [v.hair], hatColor: [v.clothColor],
+      eyes: [v.eyes], eyebrows: [v.brows], mouth: [v.mouth], nose: ['default'],
+      accessories: v.glasses ? [v.glasses] : ['round'], accessoriesProbability: v.glasses ? 100 : 0, accessoriesColor: [v.glassColor],
+      facialHair: v.beard ? [v.beard] : ['beardLight'], facialHairProbability: v.beard ? 100 : 0, facialHairColor: [v.hair],
+      clothing: [v.cloth], clothesColor: [v.clothColor], clothingGraphic: [v.graphic], backgroundColor: [v.bg],
+    }).toDataUri();
+    if (cacheUri.size > 600) cacheUri.clear(); cacheUri.set(key, u); return u;
+  }
+
+  const norm = (v) => (v && v.v === 2 ? norm2(v) : v && typeof v === 'object' && CHARS.includes(v.c) ? { c: v.c, bg: BGS.includes(v.bg) ? v.bg : DEFAULT.bg, a: ACCS.includes(v.a) ? v.a : '' } : { ...DEFAULT });
+  const ring = (size) => `box-shadow:0 0 0 ${Math.max(2, size / 24)}px #fff, 0 2px 6px rgba(15,23,42,.15)`;
 
   // size in px
   function html(v, size = 48) {
     v = norm(v);
+    if (v.v === 2) {
+      const inner = lib ? `<img src="${uri(v)}" alt="" style="width:100%;height:100%;display:block" draggable="false">` : `<span style="font-size:${Math.round(size * 0.4)}px;opacity:.5">⏳</span>`;
+      return `<span class="avatar" style="display:inline-grid;place-items:center;width:${size}px;height:${size}px;border-radius:50%;overflow:hidden;background:#${v.bg};flex-shrink:0;${ring(size)}">${inner}</span>`;
+    }
     return `<span class="avatar" style="position:relative;display:inline-grid;place-items:center;width:${size}px;height:${size}px;border-radius:50%;background:${v.bg};font-size:${Math.round(size * 0.58)}px;line-height:1;flex-shrink:0;box-shadow:0 0 0 ${Math.max(2, size / 24)}px #fff, 0 2px 6px rgba(15,23,42,.15)">${v.c}${v.a === '👓' ? `<span style="position:absolute;left:50%;top:${size * 0.42}px;transform:translate(-50%,-50%);font-size:${Math.round(size * 0.54)}px;line-height:1">👓</span>` : v.a ? `<span style="position:absolute;top:${-size * 0.18}px;right:${-size * 0.12}px;font-size:${Math.round(size * 0.4)}px;transform:rotate(15deg)">${v.a}</span>` : ''}</span>`;
   }
 
   // Builder markup; buttons carry data-av-c / data-av-bg / data-av-a
   function builder(v) {
     v = norm(v);
+    const mode = `<div class="flex gap-2 mb-2">${[['2', '🧑 Build a character'], ['1', '😀 Emoji']].map(([m, l]) => `<button type="button" data-av-mode="${m}" class="flex-1 py-2.5 rounded-xl text-sm font-bold ${String(v.v === 2 ? 2 : 1) === m ? 'bg-indigo-600 text-white' : 'bg-slate-100'}">${l}</button>`).join('')}</div>`;
+    return mode + (v.v === 2 ? builder2(v) : builder1(v));
+  }
+  function builder2(v) {
+    if (!lib) return `<div class="text-center py-10 text-slate-500">⏳ Loading the character builder…</div>`;
+    const t = TABS.find((x) => x[0] === ui.tab) || TABS[1], [key, , kind] = t;
+    const hidden = (k) => (k === 'glassColor' && !v.glasses) || (k === 'graphic' && v.cloth !== 'graphicShirt');
+    const tabs = `<div class="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1">${TABS.filter((x) => !hidden(x[0])).map(([k, l]) => `<button type="button" data-av2-tab="${k}" class="shrink-0 px-3 py-2 rounded-full text-sm font-bold whitespace-nowrap ${k === key ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}">${l}</button>`).join('')}</div>`;
+    const opts = P[key].map((val) => {
+      const on = v[key] === val;
+      const face = kind === 'color' ? `<span style="width:72%;height:72%;border-radius:50%;background:#${val};box-shadow:inset 0 0 0 2px rgba(0,0,0,.1)"></span>`
+        : val === '' ? '<span class="text-sm font-semibold text-slate-400">none</span>'
+        : `<img src="${uri({ ...v, [key]: val })}" alt="${val}" style="width:100%;height:100%;border-radius:14px" loading="lazy">`;
+      return `<button type="button" data-av2-key="${key}" data-av2-val="${val}" aria-label="${key} ${val || 'none'}" class="aspect-square rounded-2xl grid place-items-center overflow-hidden ${on ? 'ring-4 ring-indigo-500' : 'bg-slate-50'}">${face}</button>`;
+    }).join('');
+    return `<div class="flex justify-center py-3">${html(v, 132)}</div>
+      <div class="flex justify-center mb-3"><button type="button" data-av2-random="1" class="px-4 py-2 rounded-full bg-amber-100 text-amber-800 text-sm font-bold">🎲 Surprise me</button></div>
+      ${tabs}<div class="grid gap-2 mt-1" style="grid-template-columns:repeat(${kind === 'color' ? 5 : 4},minmax(0,1fr))">${opts}</div>`;
+  }
+  function builder1(v) {
     const grid = (items, key, render, cols) => `<div class="grid gap-2" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${items.map((it) => `<button type="button" data-av-${key}="${it}" aria-label="${key} ${it || 'none'}" class="rounded-2xl aspect-square grid place-items-center text-2xl transition ${v[key] === it ? 'ring-4 ring-indigo-500 bg-indigo-50' : 'bg-slate-50'}">${render(it)}</button>`).join('')}</div>`;
     return `<div class="flex justify-center py-3">${html(v, 104)}</div>
       <h3 class="font-bold text-sm text-slate-500 mt-3 mb-2">CHARACTER</h3>${grid(CHARS, 'c', (x) => x, 6)}
@@ -25,6 +89,10 @@
   // apply a builder click; returns new avatar or null
   function onClick(v, btn) {
     v = norm(v); const d = btn.dataset;
+    if (d.avMode != null) return d.avMode === '2' ? (v.v === 2 ? v : { ...DEFAULT2, ...(lastV2 || {}) }) : (v.v === 2 ? ((lastV2 = v), { ...DEFAULT }) : v);
+    if (d.av2Tab != null) { ui.tab = d.av2Tab; return { ...v }; }
+    if (d.av2Key != null) { const nv = { ...v, [d.av2Key]: d.av2Val }; if (d.av2Key === 'glasses' && d.av2Val) ui.tab = 'glasses'; return nv; }
+    if (d.av2Random != null) { const r = (a) => a[Math.floor(Math.random() * a.length)]; const nv = { v: 2 }; for (const k of Object.keys(P)) nv[k] = r(P[k]); nv.beard = Math.random() < 0.15 ? nv.beard : ''; nv.glasses = Math.random() < 0.4 ? nv.glasses : ''; return norm2(nv); }
     if (d.avC != null) return { ...v, c: d.avC };
     if (d.avBg != null) return { ...v, bg: d.avBg };
     if (d.avA != null) return { ...v, a: d.avA };
@@ -56,6 +124,7 @@
       <span class="text-2xl">${t.icon}</span><span class="w-full h-2 rounded-full" style="background:linear-gradient(90deg,${t.p[400]},${t.p[700]})"></span><span class="text-xs font-bold" style="color:${t.p[800]}">${t.name}</span></button>`).join('')}</div>`;
   }
 
-  window.Avatar = { CHARS, BGS, ACCS, DEFAULT, norm, html, builder, onClick, THEMES, applyTheme, tailwindColors, themePicker };
+  let lastV2 = null;
+  window.Avatar = { CHARS, BGS, ACCS, DEFAULT, DEFAULT2, norm, html, builder, onClick, onReady, ready, THEMES, applyTheme, tailwindColors, themePicker };
   applyTheme('classic');
 })();

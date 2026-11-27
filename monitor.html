@@ -11,12 +11,12 @@
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
-<script src="config.js?v=202611271948"></script>
-<script src="avatar.js?v=202611271948"></script>
-<script src="app-data.js?v=202611271948"></script>
-<script src="app-data-phase2.js?v=202611271948"></script>
-<script src="db.js?v=202611271948"></script>
-<script src="messages.js?v=202611271948"></script>
+<script src="config.js?v=202611271953"></script>
+<script src="avatar.js?v=202611271953"></script>
+<script src="app-data.js?v=202611271953"></script>
+<script src="app-data-phase2.js?v=202611271953"></script>
+<script src="db.js?v=202611271953"></script>
+<script src="messages.js?v=202611271953"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; }
   .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -328,6 +328,7 @@ async function save(table, patch, msg) { const { error } = await sb.from(table).
 function toast(m) { const t = document.createElement('div'); t.className = 'fixed bottom-6 right-6 bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg z-50'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2500); }
 
 setInterval(() => { if (!DB.configured) { rows = localRows(); renderDash(); } }, 15000);
+Avatar.onReady(() => { if (DB.me() && DB.me().role === 'parent') { renderDash(); if (typeof drawThread === 'function') drawThread(); } });
 boot();
 })();
 </script>
