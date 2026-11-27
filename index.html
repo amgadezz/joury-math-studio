@@ -23,7 +23,7 @@
 <script src="db.js?v=202611272002"></script>
 <script src="messages.js?v=202611272002"></script>
 <style>
-  body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; }
+  body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; min-height: 100vh; background-attachment: fixed !important; }
   .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
   .btn:active { transform: scale(.97); }
   .card { background: #fff; border-radius: 20px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -36,7 +36,7 @@
 </style>
 </head>
 <body class="text-slate-800">
-<div id="app" class="max-w-xl mx-auto px-4 pb-24"></div>
+<div id="app" class="max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto px-4 md:px-6 pb-24 lg:pb-10 lg:pl-32"></div>
 <script>
 (() => {
 'use strict';
@@ -187,8 +187,8 @@ function homeView() {
   const t1 = TERM1, ready = Math.round(t1.reduce((sum, id) => sum + prog(id).progress, 0) / t1.length);
   const ctl = S.control, fc = ctl?.focus_chapter && chapter(ctl.focus_chapter), due = dueMistakes().length;
   const later = D.CHAPTERS.filter(c => !TERM1.includes(c.id));
-  return `${header()}
-  ${fc ? `<button data-chapter="${fc.id}" class="w-full text-left card p-4 mb-4 border-2 border-amber-300 bg-amber-50 pop"><div class="flex items-center justify-between"><span class="text-xs font-bold text-amber-700 uppercase tracking-wide">🎯 Today's mission</span>${missionPts() ? `<span class="text-sm font-extrabold px-3 py-1 rounded-full ${missionDone() ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-white'}">${missionDone() ? '✓ +' + missionPts() + ' earned' : '+' + missionPts() + ' points'}</span>` : ''}</div><div class="text-lg font-extrabold mt-1">${fc.icon} ${esc(fc.title)}</div>${ctl.focus_note ? `<div class="text-slate-700 mt-1">"${esc(ctl.focus_note)}"</div>` : ''}<div class="mt-2 text-amber-700 font-bold">${missionDone() ? 'Mission complete! Practise more anytime →' : missionPts() ? `Finish one practice round to win ${missionPts()} points →` : 'Start mission →'}</div></button>` : ''}
+  return `${header()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start">
+  ${fc ? `<button data-chapter="${fc.id}" class="md:col-span-2 w-full text-left card p-4 mb-4 border-2 border-amber-300 bg-amber-50 pop"><div class="flex items-center justify-between"><span class="text-xs font-bold text-amber-700 uppercase tracking-wide">🎯 Today's mission</span>${missionPts() ? `<span class="text-sm font-extrabold px-3 py-1 rounded-full ${missionDone() ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-white'}">${missionDone() ? '✓ +' + missionPts() + ' earned' : '+' + missionPts() + ' points'}</span>` : ''}</div><div class="text-lg font-extrabold mt-1">${fc.icon} ${esc(fc.title)}</div>${ctl.focus_note ? `<div class="text-slate-700 mt-1">"${esc(ctl.focus_note)}"</div>` : ''}<div class="mt-2 text-amber-700 font-bold">${missionDone() ? 'Mission complete! Practise more anytime →' : missionPts() ? `Finish one practice round to win ${missionPts()} points →` : 'Start mission →'}</div></button>` : ''}
   <section class="card p-4 flex items-center gap-4 mb-4">${ring(S.daily.count, GOAL)}<div class="flex-1"><div class="font-extrabold">Daily goal</div><div class="text-sm text-slate-500">${S.daily.count >= GOAL ? 'Goal reached — amazing! 🎉' : `${GOAL - S.daily.count} more question${GOAL - S.daily.count === 1 ? '' : 's'} today`}</div>
     <div class="mt-2 text-xs font-semibold text-slate-500">Term 1 readiness</div><div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500" style="width:${ready}%"></div></div><div class="text-xs text-slate-500 mt-0.5">${ready}%</div></div></section>
   <div class="grid grid-cols-2 gap-3 mb-6">
@@ -197,7 +197,7 @@ function homeView() {
   </div>
   ${chatCard()}
   ${rewardTeaser()}
-  <button data-go="chapters" class="w-full card p-4 flex items-center gap-3 text-left"><span class="text-3xl">📚</span><div class="flex-1"><div class="font-extrabold">Chapters</div><div class="text-sm text-slate-500">${TERM1.filter(id => prog(id).progress >= 100).length}/${TERM1.length} Term 1 chapters complete</div></div><span class="text-slate-300 text-xl">›</span></button>`;
+  <button data-go="chapters" class="w-full card p-4 flex items-center gap-3 text-left"><span class="text-3xl">📚</span><div class="flex-1"><div class="font-extrabold">Chapters</div><div class="text-sm text-slate-500">${TERM1.filter(id => prog(id).progress >= 100).length}/${TERM1.length} Term 1 chapters complete</div></div><span class="text-slate-300 text-xl">›</span></button></div>`;
 }
 
 let chTerm = 'now';
@@ -205,8 +205,8 @@ function chaptersView() {
   const open = D.CHAPTERS.filter(c => TERM1.includes(c.id) || unlocked().includes(c.id)), later = D.CHAPTERS.filter(c => !open.includes(c));
   const list = chTerm === 'now' ? open : later;
   return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">📚 Chapters</h1></div>
-  <div class="grid grid-cols-2 gap-1 p-1 bg-white card mb-4 sticky top-2 z-20">${[['now', `✏️ My chapters (${open.length})`], ['later', `🔒 Later (${later.length})`]].map(([k, l]) => `<button data-chterm="${k}" class="py-2.5 rounded-2xl text-sm font-bold ${chTerm === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>
-  <div class="grid grid-cols-2 gap-3">${list.map(chapterCard).join('') || '<div class="col-span-2 text-center text-slate-400 py-8">Nothing here yet</div>'}</div>`;
+  <div class="grid grid-cols-2 gap-1 p-1 bg-white card mb-4 sticky top-2 z-20 md:max-w-md">${[['now', `✏️ My chapters (${open.length})`], ['later', `🔒 Later (${later.length})`]].map(([k, l]) => `<button data-chterm="${k}" class="py-2.5 rounded-2xl text-sm font-bold ${chTerm === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>
+  <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">${list.map(chapterCard).join('') || '<div class="col-span-2 text-center text-slate-400 py-8">Nothing here yet</div>'}</div>`;
 }
 
 // ---------- bottom tab bar ----------
@@ -215,11 +215,11 @@ const NAV_VIEWS = ['home', 'chapters', 'messages', 'rewards', 'profile'];
 function navBar() {
   const unread = chatReady && DB.me() ? Chat.unread(DB.me().id).length : 0;
   const items = NAV.filter(([k]) => DB.configured || !['messages', 'rewards'].includes(k));
-  return `<nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200" style="padding-bottom:env(safe-area-inset-bottom)"><div class="max-w-xl mx-auto grid" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
-    ${items.map(([k, i, l]) => `<button data-go="${k}" class="relative flex flex-col items-center justify-center gap-0.5 py-2 ${view.name === k ? 'text-indigo-600' : 'text-slate-500'}" style="min-height:62px" aria-label="${l}">
+  return `<nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 lg:inset-x-auto lg:left-0 lg:top-0 lg:w-28 lg:border-t-0 lg:border-r" style="padding-bottom:env(safe-area-inset-bottom)"><div class="max-w-xl md:max-w-3xl mx-auto grid lg:!flex lg:flex-col lg:gap-1 lg:pt-6 lg:px-2" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
+    ${items.map(([k, i, l]) => `<button data-go="${k}" class="relative flex flex-col items-center justify-center gap-0.5 py-2 lg:py-3 lg:rounded-2xl ${view.name === k ? 'text-indigo-600 lg:bg-indigo-50' : 'text-slate-500 lg:hover:bg-slate-50'}" style="min-height:62px" aria-label="${l}">
       <span class="text-2xl leading-none ${view.name === k ? 'scale-110' : 'opacity-80'}">${i}</span><span class="text-[11px] font-bold">${l}</span>
       ${k === 'messages' ? `<span id="navChat" class="${unread ? '' : 'hidden'} absolute top-1 left-1/2 ml-2 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold grid place-items-center">${unread}</span>` : ''}
-      ${view.name === k ? '<span class="absolute top-0 inset-x-6 h-1 rounded-b-full bg-indigo-600"></span>' : ''}</button>`).join('')}</div></nav>`;
+      ${view.name === k ? '<span class="absolute top-0 inset-x-6 h-1 rounded-b-full bg-indigo-600 lg:hidden"></span>' : ''}</button>`).join('')}</div></nav>`;
 }
 
 function rewardTeaser() {
@@ -281,7 +281,7 @@ function chapterView(id) {
   <div class="text-xs text-slate-500 mt-1">Each lesson is complete after ${T} correct answers on the first try.</div>
   <button data-practice="${id}" class="btn w-full mt-4 bg-indigo-600 text-white text-lg">▶ Practise all lessons</button></div>
   <h2 class="font-extrabold mb-2">Lessons</h2>
-  <div class="flex flex-col gap-2">${c.lessons.map((l, i) => { const L = P.lessons[i], m = L.a ? L.progress : null, ok = D.hasLesson(id, i) || customFor(id).some(q => q.lesson === i);
+  <div class="flex flex-col md:grid md:grid-cols-2 gap-2 md:gap-3">${c.lessons.map((l, i) => { const L = P.lessons[i], m = L.a ? L.progress : null, ok = D.hasLesson(id, i) || customFor(id).some(q => q.lesson === i);
     return `<button ${ok ? `data-practice="${id}" data-lesson="${i}"` : 'disabled'} class="card p-4 flex items-center gap-3 text-left ${ok ? '' : 'opacity-50'}" style="min-height:60px">
       <span class="w-9 h-9 rounded-full grid place-items-center font-bold ${m == null ? 'bg-slate-100 text-slate-500' : m >= 80 ? 'bg-emerald-100 text-emerald-700' : m >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}">${i + 1}</span>
       <span class="flex-1 min-w-0"><span class="block font-semibold">${esc(l)}</span>${L.a ? `<span class="block h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5"><span class="block h-full ${L.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-400'}" style="width:${L.progress}%"></span></span>` : ''}</span>
@@ -352,7 +352,7 @@ function profileView() {
   ${pTab === 'avatar' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">✨ Make your avatar</h2>${Avatar.builder(S.av)}</div>` : ''}
   ${pTab === 'me' ? `<div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${S.xp}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
   ${chatReady && Chat.badges().length ? `<div class="card p-5 mb-4 bg-gradient-to-br from-indigo-50 to-pink-50"><h2 class="font-extrabold mb-3">💝 From my family</h2><div class="grid grid-cols-3 gap-3">${Chat.badges().slice().reverse().map(m => `<div class="text-center p-2 rounded-2xl bg-white"><div class="text-4xl">${esc(m.badge?.icon || '🏅')}</div><div class="text-xs font-bold mt-1">${esc(m.badge?.title || '')}</div><div class="text-[11px] text-slate-500">from ${esc(m.sender_name || '')}</div></div>`).join('')}</div></div>` : ''}
-  <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>
+  <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>
   ${DB.me() ? `<div class="text-center mt-6 text-sm text-slate-500">Logged in as <b>${esc(DB.me().name)}</b><br><button data-act="logout" class="btn px-6 mt-2 bg-white border-2 border-slate-200 text-slate-600">Log out</button></div>` : ''}` : ''}`;
 }
 let pTab = 'me';
@@ -382,7 +382,8 @@ async function doLogin(form) {
 
 function render() {
   const v = view.name;
-  $('#app').innerHTML = v === 'login' ? loginView() : v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : v === 'chapters' ? chaptersView() : v === 'rewards' ? rewardsView() : v === 'messages' ? messagesView() : profileView();
+  const narrow = !['home', 'chapters', 'chapter'].includes(v);
+  $('#app').innerHTML = (narrow ? '<div class="max-w-2xl mx-auto">' : '<div>') + (v === 'login' ? loginView() : v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : v === 'chapters' ? chaptersView() : v === 'rewards' ? rewardsView() : v === 'messages' ? messagesView() : profileView()) + '</div>';
   if (NAV_VIEWS.includes(v) && v !== 'login') $('#app').insertAdjacentHTML('beforeend', navBar());
   const inp = $('#ans'); if (inp && !inp.disabled) inp.focus({ preventScroll: true });
   if (v === 'messages') { const t = $('#thread'); if (t) t.scrollTop = t.scrollHeight; markChatRead(); }
@@ -523,7 +524,7 @@ function chatCard() {
   return `<button id="chatCard" data-go="messages" class="w-full text-left card p-4 mb-4 flex items-center gap-3 ${n ? 'border-2 border-indigo-300' : ''}"><span class="text-3xl">💌</span><div class="flex-1"><div class="font-extrabold">Messages</div><div class="text-sm text-slate-500">${n ? `${n} new from your family!` : 'Chat with Mom & Dad'}</div></div>${n ? `<span class="min-w-[28px] h-7 px-2 rounded-full bg-rose-500 text-white font-bold grid place-items-center">${n}</span>` : '<span class="text-slate-300 text-xl">›</span>'}</button>`;
 }
 function messagesView() {
-  return `<div class="flex flex-col" style="height:calc(100dvh - 78px - env(safe-area-inset-bottom))">
+  return `<div class="flex flex-col lg:!h-[calc(100dvh-24px)]" style="height:calc(100dvh - 78px - env(safe-area-inset-bottom))">
   <div class="py-3 flex items-center gap-3"><h1 class="font-extrabold text-2xl flex-1">💌 Family chat</h1>${syncPill()}</div>
   <div id="thread" class="flex-1 overflow-y-auto px-1 pb-2">${chatReady ? Chat.thread(DB.me().id) : '<div class="text-center text-slate-400 py-10">Loading messages…</div>'}</div>
   <div class="flex gap-1.5 overflow-x-auto py-2">${Chat.STICKERS.map(s => `<button data-sticker="${s}" class="text-2xl w-12 h-12 rounded-2xl bg-white card shrink-0">${s}</button>`).join('')}</div>
