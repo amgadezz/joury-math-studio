@@ -174,7 +174,7 @@ function controls() {
     <div class="grid grid-cols-2 gap-2"><select name="vis" class="inp"><option value="">No diagram</option><option value="numberline">Number line</option><option value="placevalue">Place value table</option><option value="areagrid">Bar model</option></select><input name="vp" class="inp" placeholder="Diagram values"></div>
     <div class="text-xs text-slate-500">Diagram values — number line: <code>min,max,mark</code> (e.g. 4.5,4.6,4.567) · place value: <code>number</code> · bar model: <code>part,part</code></div>
     <button class="btn bg-indigo-600 text-white">Push to Joury's app</button></form>
-    ${customQs.length ? `<h4 class="font-bold mt-5 mb-2 text-sm">Pushed questions (${customQs.filter(q => q.active).length} active)</h4><div class="max-h-48 overflow-y-auto text-sm flex flex-col gap-1">${customQs.map(q => `<div class="flex items-center gap-2 ${q.active ? '' : 'opacity-40'}"><span class="text-xs text-slate-500 shrink-0">Ch ${ch(q.chapter).num}</span><span class="text-[11px] shrink-0 px-1.5 rounded ${q.source === 'photo-ai' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${q.source === 'photo-ai' ? '🤖 AI' : '👪'}${q.status && q.status !== 'approved' ? ' · ' + q.status : ''}</span><span class="flex-1 truncate">${esc(q.prompt)}</span><button data-toggle="${q.id}" data-active="${q.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${q.active ? 'Hide' : 'Show'}</button></div>`).join('')}</div>` : ''}
+    ${customQs.length ? `<h4 class="font-bold mt-5 mb-2 text-sm">Pushed questions (${customQs.filter(q => q.active).length} active)</h4><div class="max-h-48 overflow-y-auto text-sm flex flex-col gap-1">${customQs.map(q => `<div class="flex items-center gap-2 ${q.active ? '' : 'opacity-40'}"><span class="text-xs text-slate-500 shrink-0">Ch ${ch(q.chapter).num}</span><span class="text-[11px] shrink-0 px-1.5 rounded ${q.source === 'photo-ai' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${q.source === 'photo-ai' ? '🤖 AI' : '👪'}${q.status && q.status !== 'approved' ? ' · ' + q.status : ''}</span><span class="flex-1 truncate">${esc(q.prompt)}</span><button data-qvis="${q.id}" title="${q.visual ? 'Diagram: view / change' : 'Add a diagram'}" class="text-xs font-bold px-2 py-1 rounded ${q.visual ? 'text-emerald-700 bg-emerald-50' : 'text-indigo-600 bg-indigo-50'}">🖼️${q.visual ? ' ✓' : ' +'}</button><button data-toggle="${q.id}" data-active="${q.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${q.active ? 'Hide' : 'Show'}</button></div>`).join('')}</div>` : ''}
   </div></div>`;
 }
 
@@ -274,10 +274,10 @@ async function aiGenerate(id) {
   else toast(`🤖 ${data.count} questions ready for your review (made by ${data.by || 'AI'})`);
 }
 // diagram area of a review card (preview + keep tick-box + AI button)
-function visBlock(q) {
+function visBlock(q, saved = false) {
   const svg = q.visual ? D.renderVisualSVG(q.visual) : '';
   return svg
-    ? `<div class="rounded-xl border border-slate-200 bg-slate-50 p-2"><div class="flex flex-wrap items-center gap-2 mb-1"><label class="flex items-center gap-2 text-xs font-semibold flex-1"><input type="checkbox" name="keepVisual" checked class="w-4 h-4"> 🖼️ Show this diagram to Joury (check it matches the question)</label><button type="button" data-mkvis="${q.id}" class="text-xs font-bold text-indigo-600 px-2 py-1 rounded-lg hover:bg-indigo-50">🔄 Try another diagram</button></div><div class="bg-white rounded-lg p-1">${svg}</div></div>`
+    ? `<div class="rounded-xl border border-slate-200 bg-slate-50 p-2"><div class="flex flex-wrap items-center gap-2 mb-1">${saved ? '<span class="text-xs font-semibold flex-1">🖼️ Diagram Joury sees (saved)</span>' : '<label class="flex items-center gap-2 text-xs font-semibold flex-1"><input type="checkbox" name="keepVisual" checked class="w-4 h-4"> 🖼️ Show this diagram to Joury (check it matches the question)</label>'}<button type="button" data-mkvis="${q.id}" class="text-xs font-bold text-indigo-600 px-2 py-1 rounded-lg hover:bg-indigo-50">🔄 Try another diagram</button></div><div class="bg-white rounded-lg p-1">${svg}</div></div>`
     : `<div class="flex items-center gap-2 rounded-xl border border-dashed border-slate-300 p-2"><span class="text-xs text-slate-500 flex-1">No diagram yet</span><button type="button" data-mkvis="${q.id}" class="btn bg-indigo-50 text-indigo-700 text-xs py-2">🖼️ Make a diagram with AI</button></div>`;
 }
 function wireVis(root) {
@@ -289,9 +289,25 @@ function wireVis(root) {
     let msg = data?.error || ''; if (error) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
     if (msg) { b.disabled = false; b.textContent = q.visual ? '🔄 Try another diagram' : '🖼️ Make a diagram with AI'; return toast('⚠️ ' + msg); }
     q.visual = data.visual; const host = root.querySelector(`[data-vishost="${id}"]`) || document.querySelector(`[data-vishost="${id}"]`);
-    if (host) { host.innerHTML = visBlock(q); wireVis(host); }
-    toast(`🖼️ Diagram ready (by ${data.by || 'AI'}): check it, then approve`);
+    if (host) { host.innerHTML = visBlock(q, host.dataset.saved === '1'); wireVis(host); }
+    toast(host && host.dataset.saved === '1' ? `🖼️ New diagram saved (by ${data.by || 'AI'})` : `🖼️ Diagram ready (by ${data.by || 'AI'}): check it, then approve`);
   });
+}
+function openQVisual(id) {
+  const q = customQs.find(z => z.id === id); if (!q) return;
+  const box = document.createElement('div'); box.className = 'fixed inset-0 z-50 bg-slate-900/60 grid place-items-center p-3';
+  const draw = () => {
+    box.innerHTML = `<div class="card p-4 w-full max-w-xl max-h-[92vh] overflow-y-auto"><div class="flex items-start gap-2 mb-2"><div class="flex-1"><div class="text-xs text-slate-500">Ch ${ch(q.chapter).num} · ${q.source === 'photo-ai' ? '🤖 AI' : '👪 parent'}</div><div class="font-bold">${esc(q.prompt)}</div><div class="text-sm text-emerald-700">Answer: ${esc(q.answer)}</div></div><button data-x class="text-2xl px-2">✕</button></div>
+      <div data-vishost="${q.id}" data-saved="1">${visBlock(q, true)}</div>
+      ${q.visual ? '<button data-rmvis class="btn w-full mt-3 bg-white border border-rose-200 text-rose-600 text-sm">Remove diagram</button>' : ''}
+      <p class="text-xs text-slate-500 mt-2">A new diagram is saved straight away and Joury sees it next time she opens the app.</p></div>`;
+    wireVis(box);
+    box.querySelector('[data-x]').onclick = () => { box.remove(); renderDash(); };
+    const rm = box.querySelector('[data-rmvis]');
+    if (rm) rm.onclick = async () => { const { error } = await sb.from('custom_questions').update({ visual: null }).eq('id', id); if (error) return alert(error.message); q.visual = null; toast('Diagram removed'); draw(); };
+  };
+  box.onclick = e => { if (e.target === box) { box.remove(); renderDash(); } };
+  draw(); document.body.appendChild(box);
 }
 function drawReview() {
   const box = probsEl?.querySelector('#reviewBox'); if (!box) return;
@@ -466,6 +482,7 @@ function wireForms() {
     const { error } = await sb.from('custom_questions').insert(row); if (error) return alert(error.message);
     toast('Question pushed ✓'); await loadAll(); renderDash();
   };
+  document.querySelectorAll('[data-qvis]').forEach(b => b.onclick = () => openQVisual(+b.dataset.qvis));
   document.querySelectorAll('[data-toggle]').forEach(b => b.onclick = async () => { await sb.from('custom_questions').update({ active: b.dataset.active !== 'true' }).eq('id', b.dataset.toggle); await loadAll(); renderDash(); });
 }
 function goalPicker(w) {
