@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#4F46E5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Joury's Math Studio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app-data.js"></script>
+<script src="db.js"></script>
+<style>
+  body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; }
+  .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
+  .btn:active { transform: scale(.97); }
+  .card { background: #fff; border-radius: 20px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
+  .pop { animation: pop .35s ease-out; }
+  @keyframes pop { 0% { transform: scale(.9); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
+  .shake { animation: shake .4s; }
+  @keyframes shake { 25% { transform: translateX(-6px) } 75% { transform: translateX(6px) } }
+  .confetti { position: fixed; top: -40px; font-size: 28px; pointer-events: none; animation: fall 1.6s ease-in forwards; z-index: 50; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(540deg); opacity: .6 } }
+</style>
+</head>
+<body class="text-slate-800">
+<div id="app" class="max-w-xl mx-auto px-4 pb-24"></div>
+<script>
+(() => {
+'use strict';
+const D = window.MathStudioData, CFG = window.STUDIO_CONFIG || {}, GOAL = CFG.DAILY_GOAL || 10;
+const KEY = 'joury_math_y6_t1_v1';
+const TERM1 = D.CHAPTERS.filter(c => c.term === 1).map(c => c.id);
+const AVATARS = ['🦄','🐱','🦊','🐼','🐬','🦋','🌸','⭐','🚀','🐨','🦁','🍓'];
+const DAY = 864e5;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const today = () => new Date().toLocaleDateString('en-CA');
+
+// ---------- state ----------
+const fresh = () => ({ avatar: '🦄', xp: 0, total: 0, correct: 0, streak: 0, best: 0, dayStreak: 0, lastDay: null, daily: { date: today(), count: 0 }, stats: {}, mistakes: [], log: [], control: null, custom: [] });
+let S; try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch { S = fresh(); }
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+if (S.daily.date !== today()) S.daily = { date: today(), count: 0 };
+const sessionId = Math.random().toString(36).slice(2, 10);
+
+let view = { name: 'home' }, quiz = null, syncState = DB.configured ? 'sync' : 'local';
+
+const unlocked = () => (S.control && Array.isArray(S.control.unlocked) && S.control.unlocked.length) ? S.control.unlocked : TERM1;
+const customFor = ch => (S.custom || []).filter(q => q.chapter === ch);
+const playable = ch => D.hasGenerator(ch) || customFor(ch).length > 0;
+const chStat = ch => S.stats[ch] || (S.stats[ch] = { a: 0, c: 0, lessons: {} });
+const pct = (c, a) => a ? Math.round(100 * c / a) : 0;
+const dueMistakes = () => S.mistakes.filter(m => m.due <= Date.now());
+const chapter = id => D.CHAPTERS.find(c => c.id === id);
+const mastered = ch => { const s = S.stats[ch]; return s && s.a >= 10 && pct(s.c, s.a) >= 80; };
+
+// ---------- cloud ----------
+async function pullCloud() {
+  if (!DB.configured) return;
+  try {
+    const [ctl, qs] = await Promise.all([DB.getControl(), DB.getCustomQuestions()]);
+    if (ctl) S.control = ctl;
+    S.custom = (qs || []).map(q => ({ id: 'c' + q.id, chapter: q.chapter, lesson: q.lesson || 0, type: q.type, prompt: q.prompt, answer: q.answer, options: q.type === 'mcq' ? (q.options || []).filter(Boolean) : undefined, steps: (q.steps || []).filter(Boolean), visual: q.visual, custom: true }));
+    persist(); setSync((await DB.flush()).ok ? 'ok' : 'offline');
+    if (view.name === 'home') render();
+  } catch { setSync('offline'); }
+}
+function setSync(s) { syncState = s; const el = $('#sync'); if (el) el.outerHTML = syncPill(); }
+function syncPill() {
+  const p = DB.pending();
+  const m = { ok: ['☁️ Synced', 'bg-emerald-50 text-emerald-700'], sync: ['⏳ Syncing', 'bg-slate-100 text-slate-500'], offline: [`📴 Saved on phone${p ? ' (' + p + ')' : ''}`, 'bg-amber-50 text-amber-700'], local: ['💾 Local mode', 'bg-slate-100 text-slate-500'] }[syncState];
+  return `<span id="sync" class="text-xs font-semibold px-2.5 py-1 rounded-full ${m[1]}">${m[0]}</span>`;
+}
+
+// ---------- recording ----------
+function record(q, userAns, ok, firstTry, mode) {
+  const ch = chStat(q.chapter), l = ch.lessons[q.lesson] || (ch.lessons[q.lesson] = { a: 0, c: 0 });
+  ch.a++; l.a++; if (firstTry) { ch.c++; l.c++; }
+  S.total++; if (ok) S.correct++;
+  S.streak = firstTry ? S.streak + 1 : 0; S.best = Math.max(S.best, S.streak);
+  const xp = firstTry ? 10 : ok ? 5 : 1; S.xp += xp;
+  const t = today();
+  if (S.daily.date !== t) S.daily = { date: t, count: 0 };
+  S.daily.count++;
+  if (S.lastDay !== t) { const y = new Date(Date.now() - DAY).toLocaleDateString('en-CA'); S.dayStreak = S.lastDay === y ? S.dayStreak + 1 : 1; S.lastDay = t; }
+  // mistakes queue (spaced review): now → +1 day → +3 days → cleared
+  const sig = q.prompt;
+  const ex = S.mistakes.find(m => m.q.prompt === sig);
+  if (mode === 'mistakes' && ex) {
+    if (firstTry) { ex.level++; if (ex.level >= 3) S.mistakes = S.mistakes.filter(m => m !== ex); else ex.due = Date.now() + (ex.level === 1 ? 1 : 3) * DAY; }
+    else { ex.level = 0; ex.due = Date.now() + DAY; }
+  } else if (!firstTry && !ex) S.mistakes.push({ q: strip(q), level: 0, due: Date.now(), added: Date.now() });
+  const row = { session_id: sessionId, mode, chapter: q.chapter, lesson: q.lesson, question: q.prompt, user_answer: String(userAns), correct_answer: String(q.answer), is_correct: ok, first_try: firstTry, hint_used: !!quiz.hint, tries: quiz.tries, time_ms: Date.now() - quiz.t0, xp, created_at: new Date().toISOString() };
+  S.log.push(row); if (S.log.length > 3000) S.log = S.log.slice(-3000);
+  persist();
+  if (DB.configured) DB.logAttempt(row).then(r => setSync(r.ok ? 'ok' : 'offline'));
+  return xp;
+}
+const strip = q => ({ id: q.id, chapter: q.chapter, lesson: q.lesson, type: q.type, prompt: q.prompt, answer: q.answer, options: q.options, accept: q.accept, steps: q.steps, visual: q.visual });
+
+// ---------- quiz builders ----------
+function buildPractice(ch, lesson) {
+  const list = [], cq = customFor(ch).filter(q => lesson == null || q.lesson === lesson);
+  shuffle(cq).slice(0, 3).forEach(q => list.push(q));
+  const n = D.hasGenerator(ch) ? D.GEN[ch].length : 0;
+  for (let i = 0; list.length < 10 && n; i++) { const q = D.generate(ch, lesson ?? (i % n)); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); if (i > 60) break; }
+  return shuffle(list);
+}
+function buildMock(n) {
+  const chs = unlocked().filter(playable), list = [];
+  for (let i = 0; list.length < n && i < n * 5; i++) {
+    const ch = chs[i % chs.length], cq = customFor(ch);
+    const q = (cq.length && Math.random() < 0.2) ? cq[Math.floor(Math.random() * cq.length)] : D.generate(ch);
+    if (q && !list.some(x => x.prompt === q.prompt)) list.push(q);
+  }
+  return shuffle(list);
+}
+function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function startQuiz(mode, list, title) {
+  if (!list.length) return toast('No questions here yet — ask your parent to add some! 🙂');
+  quiz = { mode, list, i: 0, title, tries: 0, hint: false, t0: Date.now(), results: [], phase: 'ask', picked: null, wrongPicks: [] };
+  view = { name: 'quiz' }; render(); scrollTo(0, 0);
+}
+
+// ---------- UI pieces ----------
+function header() {
+  return `<header class="flex items-center justify-between py-4">
+    <button data-go="profile" class="flex items-center gap-3 text-left" aria-label="Profile">
+      <span class="text-4xl">${S.avatar}</span>
+      <span><span class="block text-lg font-extrabold leading-tight">Hi Joury!</span><span class="text-sm text-slate-500">⭐ ${S.xp} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</span></span>
+    </button>${syncPill()}</header>`;
+}
+function ring(n, goal) {
+  const p = Math.min(1, n / goal), r = 34, c = 2 * Math.PI * r;
+  return `<svg viewBox="0 0 80 80" width="84" height="84"><circle cx="40" cy="40" r="${r}" fill="none" stroke="#E0E7FF" stroke-width="9"/><circle cx="40" cy="40" r="${r}" fill="none" stroke="${p >= 1 ? '#10B981' : '#4F46E5'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="#1E293B">${p >= 1 ? '✓' : n + '/' + goal}</text></svg>`;
+}
+function chapterCard(c) {
+  const open = unlocked().includes(c.id) && playable(c.id), s = S.stats[c.id], m = s ? pct(s.c, s.a) : 0, focus = S.control?.focus_chapter === c.id;
+  return `<button ${open ? `data-chapter="${c.id}"` : 'disabled'} class="card p-4 text-left flex flex-col gap-2 ${open ? 'active:scale-[.98]' : 'opacity-50'} ${focus ? 'ring-2 ring-amber-400' : ''}">
+    <div class="flex items-center justify-between"><span class="text-3xl">${c.icon}</span>${mastered(c.id) ? '<span title="Mastered">🏅</span>' : open ? '' : '<span>🔒</span>'}</div>
+    <div class="text-xs font-semibold text-indigo-600">Chapter ${c.num}</div>
+    <div class="font-bold leading-snug">${esc(c.title)}</div>
+    ${open ? `<div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${m >= 80 ? 'bg-emerald-500' : m >= 50 ? 'bg-amber-400' : 'bg-indigo-400'}" style="width:${s && s.a ? Math.max(m, 4) : 0}%"></div></div><div class="text-xs text-slate-500">${s && s.a ? m + '% · ' + s.a + ' done' : 'Not started'}</div>` : '<div class="text-xs text-slate-500">Coming soon</div>'}
+  </button>`;
+}
+
+function homeView() {
+  const t1 = TERM1, ready = Math.round(t1.reduce((sum, id) => { const s = S.stats[id]; return sum + (s && s.a ? Math.min(100, pct(s.c, s.a) * Math.min(1, s.a / 10)) : 0); }, 0) / t1.length);
+  const ctl = S.control, fc = ctl?.focus_chapter && chapter(ctl.focus_chapter), due = dueMistakes().length;
+  const later = D.CHAPTERS.filter(c => !TERM1.includes(c.id));
+  return `${header()}
+  ${fc ? `<button data-chapter="${fc.id}" class="w-full text-left card p-4 mb-4 border-2 border-amber-300 bg-amber-50 pop"><div class="text-xs font-bold text-amber-700 uppercase tracking-wide">🎯 Today's mission</div><div class="text-lg font-extrabold mt-1">${fc.icon} ${esc(fc.title)}</div>${ctl.focus_note ? `<div class="text-slate-700 mt-1">"${esc(ctl.focus_note)}"</div>` : ''}<div class="mt-2 text-amber-700 font-bold">Start mission →</div></button>` : ''}
+  <section class="card p-4 flex items-center gap-4 mb-4">${ring(S.daily.count, GOAL)}<div class="flex-1"><div class="font-extrabold">Daily goal</div><div class="text-sm text-slate-500">${S.daily.count >= GOAL ? 'Goal reached — amazing! 🎉' : `${GOAL - S.daily.count} more question${GOAL - S.daily.count === 1 ? '' : 's'} today`}</div>
+    <div class="mt-2 text-xs font-semibold text-slate-500">Term 1 readiness</div><div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500" style="width:${ready}%"></div></div><div class="text-xs text-slate-500 mt-0.5">${ready}%</div></div></section>
+  <div class="grid grid-cols-2 gap-3 mb-6">
+    <button data-act="mistakes" class="btn card px-3 py-3 text-left ${due ? 'border-2 border-rose-200' : ''}"><div class="text-2xl">🔧</div><div>Fix My Mistakes</div><div class="text-xs font-medium text-slate-500">${due ? due + ' ready to fix' : S.mistakes.length ? 'All caught up ✓' : 'Nothing yet'}</div></button>
+    <button data-act="mock" class="btn card px-3 py-3 text-left"><div class="text-2xl">📝</div><div>Mock Exam</div><div class="text-xs font-medium text-slate-500">15 or 25 questions</div></button>
+  </div>
+  <h2 class="font-extrabold text-lg mb-2">Term 1 chapters</h2>
+  <div class="grid grid-cols-2 gap-3 mb-6">${D.CHAPTERS.filter(c => TERM1.includes(c.id)).map(chapterCard).join('')}</div>
+  <h2 class="font-extrabold text-lg mb-2">Later this year</h2>
+  <div class="grid grid-cols-2 gap-3">${later.map(chapterCard).join('')}</div>`;
+}
+
+function chapterView(id) {
+  const c = chapter(id), s = chStat(id), n = D.hasGenerator(id) ? D.GEN[id].length : 0;
+  return `<div class="py-4"><button data-go="home" class="btn px-4 bg-white card">← Back</button></div>
+  <div class="card p-5 mb-4"><div class="text-4xl">${c.icon}</div><div class="text-sm font-semibold text-indigo-600 mt-2">Chapter ${c.num}</div><h1 class="text-2xl font-extrabold">${esc(c.title)}</h1>
+  <button data-practice="${id}" class="btn w-full mt-4 bg-indigo-600 text-white text-lg">▶ Practise all lessons</button></div>
+  <h2 class="font-extrabold mb-2">Lessons</h2>
+  <div class="flex flex-col gap-2">${c.lessons.map((l, i) => { const ls = s.lessons[i], m = ls ? pct(ls.c, ls.a) : null, ok = i < n || customFor(id).some(q => q.lesson === i);
+    return `<button ${ok ? `data-practice="${id}" data-lesson="${i}"` : 'disabled'} class="card p-4 flex items-center gap-3 text-left ${ok ? '' : 'opacity-50'}" style="min-height:60px">
+      <span class="w-9 h-9 rounded-full grid place-items-center font-bold ${m == null ? 'bg-slate-100 text-slate-500' : m >= 80 ? 'bg-emerald-100 text-emerald-700' : m >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}">${i + 1}</span>
+      <span class="flex-1 font-semibold">${esc(l)}</span><span class="text-sm text-slate-500">${m == null ? (ok ? 'Start' : 'Soon') : m + '%'}</span></button>`; }).join('')}</div>`;
+}
+
+function quizView() {
+  const q = quiz.list[quiz.i], c = chapter(q.chapter), N = quiz.list.length, mock = quiz.mode === 'mock';
+  const ph = quiz.phase, done = ph === 'right' || ph === 'reveal';
+  let input;
+  if (q.type === 'mcq') {
+    input = `<div class="grid gap-3">${q.options.map(o => { const isAns = D.checkAnswer(o, q), wrongPicked = quiz.wrongPicks.includes(o);
+      const cls = done && isAns ? 'bg-emerald-500 text-white border-emerald-500' : wrongPicked ? 'bg-rose-50 border-rose-300 text-rose-400 line-through' : quiz.picked === o ? 'border-indigo-500 bg-indigo-50' : 'bg-white border-slate-200';
+      return `<button data-opt="${esc(o)}" ${done || wrongPicked ? 'disabled' : ''} class="btn border-2 px-4 text-left text-lg ${cls}">${esc(o)}</button>`; }).join('')}</div>`;
+  } else {
+    const numeric = /^-?[\d.,]+$/.test(String(q.answer)) && !String(q.answer).startsWith('-');
+    input = `<form id="ansForm" class="flex gap-2"><input id="ans" ${done ? 'disabled' : ''} autocomplete="off" inputmode="${numeric ? 'decimal' : 'text'}" class="flex-1 min-w-0 border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-2xl font-bold ${ph === 'retry' ? 'shake border-amber-400' : ''}" style="min-height:60px" placeholder="Your answer"><button ${done ? 'disabled' : ''} class="btn bg-indigo-600 text-white px-6 text-lg disabled:opacity-40">Check</button></form>
+    ${!numeric && !done ? '<div class="text-xs text-slate-400 mt-2">Tip: use - for negative numbers</div>' : ''}`;
+  }
+  const vis = D.renderVisualSVG(q.visual);
+  let fb = '';
+  if (ph === 'hint') fb = `<div class="card p-4 mt-4 border-2 border-indigo-100 pop"><div class="font-bold text-indigo-700 mb-2">💡 Visual hint</div>${vis}<p class="mt-3 font-medium">${esc(q.steps[0])}</p></div>`;
+  if (ph === 'retry') fb = `<div class="card p-4 mt-4 border-2 border-amber-300 bg-amber-50 pop"><div class="font-extrabold text-amber-800 text-lg">Not quite — let's see how 💡</div><div class="bg-white rounded-xl p-2 my-3">${vis}</div><p class="font-medium">${esc(q.steps[0])}</p><p class="mt-2 font-bold text-amber-800">You've got one more try! 💪</p></div>`;
+  if (ph === 'right') fb = `<div class="card p-4 mt-4 border-2 border-emerald-300 bg-emerald-50 pop"><div class="font-extrabold text-emerald-700 text-xl">${pick(['Brilliant! 🌟', 'Awesome! 🎉', 'You got it! ✨', 'Super star! ⭐', 'Perfect! 💯'])} <span class="text-base">+${quiz.lastXp} XP</span></div>
+      <details class="mt-2"><summary class="font-semibold text-emerald-800 cursor-pointer py-2">Show me how</summary><div class="bg-white rounded-xl p-2 my-2">${vis}</div>${stepsList(q)}</details></div>`;
+  if (ph === 'reveal') fb = `<div class="card p-4 mt-4 border-2 border-rose-200 bg-rose-50 pop"><div class="font-extrabold text-rose-700 text-lg">The answer is ${esc(q.answer)}</div><div class="text-sm text-rose-700">No worries — it's saved in Fix My Mistakes so you can try again later.</div><div class="bg-white rounded-xl p-2 my-3">${vis}</div>${stepsList(q)}</div>`;
+  const kw = q.keyword ? `<div class="mt-3 inline-block text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-full">🔑 Keyword clue: ${esc(q.keyword)}</div>` : '';
+  return `<div class="flex items-center gap-3 py-4"><button data-act="quit" class="btn px-4 bg-white card" aria-label="Quit">✕</button>
+    <div class="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-indigo-500 transition-all" style="width:${(quiz.i + (done ? 1 : 0)) / N * 100}%"></div></div><span class="text-sm font-bold text-slate-500">${quiz.i + 1}/${N}</span></div>
+  <div class="card p-5">
+    <div class="flex items-center justify-between mb-3"><span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full">${c.icon} Ch ${c.num} · ${esc(c.lessons[q.lesson] || c.title)}</span>${!mock && ph === 'ask' ? `<button data-act="hint" class="text-sm font-bold text-amber-600 px-2 py-2">💡 Hint</button>` : ''}</div>
+    <p class="text-xl font-bold leading-relaxed mb-5">${esc(q.prompt)}</p>${kw ? kw + '<div class="h-4"></div>' : ''}
+    ${input}
+  </div>
+  ${fb}
+  ${done ? `<button data-act="next" class="btn w-full mt-4 bg-indigo-600 text-white text-lg">${quiz.i + 1 < N ? 'Next question →' : 'See results 🎉'}</button>` : ''}`;
+}
+const stepsList = q => `<ol class="flex flex-col gap-2 mt-2">${q.steps.map((s, i) => `<li class="flex gap-3"><span class="w-7 h-7 shrink-0 rounded-full bg-amber-400 text-white font-bold grid place-items-center text-sm">${i + 1}</span><span class="pt-0.5">${esc(s)}</span></li>`).join('')}</ol>`;
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+function resultView() {
+  const r = quiz.results, ok = r.filter(x => x.firstTry).length, p = pct(ok, r.length), missed = r.filter(x => !x.firstTry);
+  const msg = p >= 90 ? 'Outstanding! 🏆' : p >= 75 ? 'Great work! 🌟' : p >= 50 ? 'Good effort — keep going! 💪' : "Every mistake helps you learn! 🌱";
+  return `<div class="py-6 text-center"><div class="text-6xl mb-2">${p >= 75 ? '🏆' : p >= 50 ? '🌟' : '🌱'}</div><h1 class="text-2xl font-extrabold">${msg}</h1>
+    <div class="text-5xl font-extrabold text-indigo-600 my-3">${ok}/${r.length}</div><div class="text-slate-500">${p}% correct first time · +${r.reduce((s, x) => s + x.xp, 0)} XP</div></div>
+  ${missed.length ? `<h2 class="font-extrabold mb-2">Let's review (${missed.length})</h2><div class="flex flex-col gap-3">${missed.map(x => `<details class="card p-4"><summary class="font-semibold cursor-pointer">${esc(x.q.prompt)}<div class="text-sm mt-1"><span class="text-rose-600">You: ${esc(x.user || '—')}</span> · <span class="text-emerald-600 font-bold">Answer: ${esc(x.q.answer)}</span></div></summary><div class="mt-3">${D.renderVisualSVG(x.q.visual)}</div>${stepsList(x.q)}</details>`).join('')}</div>` : ''}
+  <button data-go="home" class="btn w-full mt-6 bg-indigo-600 text-white text-lg">Back home</button>`;
+}
+
+function mockPickView() {
+  return `<div class="py-4"><button data-go="home" class="btn px-4 bg-white card">← Back</button></div>
+  <div class="card p-5 text-center"><div class="text-5xl">📝</div><h1 class="text-2xl font-extrabold mt-2">Mock Exam</h1><p class="text-slate-500 mt-1">Questions from all your chapters. No hints — answers are shown at the end. Take your time!</p>
+  <button data-mock="15" class="btn w-full mt-5 bg-indigo-600 text-white text-lg">⚡ Quick Mock — 15 questions</button>
+  <button data-mock="25" class="btn w-full mt-3 bg-white border-2 border-indigo-600 text-indigo-700 text-lg">📚 Full Revision — 25 questions</button></div>`;
+}
+
+function profileView() {
+  const badges = [
+    ['🎯', 'First 10', S.total >= 10], ['💯', '100 answers', S.total >= 100], ['🚀', '500 answers', S.total >= 500], ['🔥', '7-day streak', S.dayStreak >= 7],
+    ['⚡', '10 in a row', S.best >= 10], ['🧠', '25 in a row', S.best >= 25], ['⭐', '1000 XP', S.xp >= 1000],
+    ...D.CHAPTERS.filter(c => TERM1.includes(c.id)).map(c => [c.icon, 'Ch ' + c.num + ' master', mastered(c.id)]),
+  ];
+  return `<div class="py-4"><button data-go="home" class="btn px-4 bg-white card">← Back</button></div>
+  <div class="card p-5 mb-4"><h2 class="font-extrabold mb-3">Choose your avatar</h2><div class="grid grid-cols-6 gap-2">${AVATARS.map(a => `<button data-avatar="${a}" class="text-3xl rounded-2xl aspect-square ${S.avatar === a ? 'bg-indigo-100 ring-2 ring-indigo-500' : 'bg-slate-50'}">${a}</button>`).join('')}</div></div>
+  <div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${S.xp}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
+  <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>`;
+}
+
+function render() {
+  const v = view.name;
+  $('#app').innerHTML = v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : profileView();
+  const inp = $('#ans'); if (inp && !inp.disabled) inp.focus({ preventScroll: true });
+}
+
+// ---------- answering ----------
+function submit(userAns) {
+  const q = quiz.list[quiz.i], ok = D.checkAnswer(userAns, q);
+  if (quiz.mode === 'mock') {
+    quiz.tries = 1; const xp = record(q, userAns, ok, ok, 'mock');
+    quiz.results.push({ q, user: userAns, firstTry: ok, xp }); return advance();
+  }
+  quiz.tries++;
+  if (ok) {
+    const first = quiz.tries === 1 && !quiz.hint;
+    quiz.lastXp = record(q, userAns, true, first, quiz.mode); quiz.results.push({ q, user: userAns, firstTry: first, xp: quiz.lastXp });
+    quiz.phase = 'right'; render(); celebrate(first);
+  } else if (quiz.tries === 1) {
+    if (q.type === 'mcq') quiz.wrongPicks.push(userAns);
+    quiz.phase = 'retry'; render();
+  } else {
+    if (q.type === 'mcq') quiz.wrongPicks.push(userAns);
+    const xp = record(q, userAns, false, false, quiz.mode); quiz.results.push({ q, user: userAns, firstTry: false, xp });
+    quiz.phase = 'reveal'; render();
+  }
+}
+function advance() {
+  if (quiz.i + 1 >= quiz.list.length) { view = { name: 'result' }; render(); scrollTo(0, 0); if (pct(quiz.results.filter(r => r.firstTry).length, quiz.results.length) >= 75) celebrate(true); return; }
+  Object.assign(quiz, { i: quiz.i + 1, tries: 0, hint: false, t0: Date.now(), phase: 'ask', picked: null, wrongPicks: [] });
+  render(); scrollTo(0, 0);
+}
+function celebrate(big) {
+  const n = big ? 18 : 8;
+  for (let i = 0; i < n; i++) { const e = document.createElement('div'); e.className = 'confetti'; e.textContent = pick(['🎉', '⭐', '✨', '💜', '🌟', '🎊']); e.style.left = Math.random() * 100 + 'vw'; e.style.animationDelay = Math.random() * 0.4 + 's'; document.body.appendChild(e); setTimeout(() => e.remove(), 2200); }
+  if (navigator.vibrate) navigator.vibrate(30);
+}
+function toast(msg) { const t = document.createElement('div'); t.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-5 py-3 rounded-2xl shadow-lg z-50 pop text-center'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2800); }
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.go) { view = { name: d.go }; render(); scrollTo(0, 0); }
+  else if (d.chapter) { view = { name: 'chapter', id: d.chapter }; render(); scrollTo(0, 0); }
+  else if (d.practice) startQuiz('practice', buildPractice(d.practice, d.lesson != null ? +d.lesson : null), chapter(d.practice).title);
+  else if (d.mock) startQuiz('mock', buildMock(+d.mock), 'Mock Exam');
+  else if (d.avatar) { S.avatar = d.avatar; persist(); render(); }
+  else if (d.opt != null && quiz) { quiz.picked = d.opt; submit(d.opt); }
+  else if (d.act === 'hint') { quiz.hint = true; quiz.phase = 'hint'; render(); }
+  else if (d.act === 'next') advance();
+  else if (d.act === 'quit') { if (quiz.results.length && quiz.mode !== 'mock') { view = { name: 'result' }; } else view = { name: 'home' }; render(); }
+  else if (d.act === 'mock') { view = { name: 'mock' }; render(); }
+  else if (d.act === 'mistakes') { const due = dueMistakes(); if (!due.length) return toast(S.mistakes.length ? 'All caught up! Come back tomorrow 🌙' : 'No mistakes to fix yet 🎉'); startQuiz('mistakes', shuffle(due).slice(0, 10).map(m => m.q), 'Fix My Mistakes'); }
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'ansForm') return; e.preventDefault();
+  const v = $('#ans').value.trim(); if (!v) return;
+  if (quiz.phase === 'hint') quiz.phase = 'ask';
+  submit(v);
+});
+
+render();
+pullCloud();
+setInterval(pullCloud, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullCloud(); });
+if (!DB.configured) setSync('local');
+})();
+</script>
+</body>
+</html>

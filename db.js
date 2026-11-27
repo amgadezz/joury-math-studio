@@ -1,0 +1,35 @@
+/* Supabase sync layer with an offline queue. Requires supabase-js UMD loaded first (optional). */
+(function () {
+  const cfg = window.STUDIO_CONFIG || {};
+  const configured = !!(cfg.SUPABASE_URL && /^https:\/\//.test(cfg.SUPABASE_URL) && cfg.SUPABASE_ANON_KEY && !/YOUR_/.test(cfg.SUPABASE_ANON_KEY));
+  const client = configured && window.supabase ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
+  const QKEY = 'joury_sync_queue_v1';
+  const load = () => { try { return JSON.parse(localStorage.getItem(QKEY)) || []; } catch { return []; } };
+  const save = (q) => { try { localStorage.setItem(QKEY, JSON.stringify(q.slice(-5000))); } catch {} };
+  let flushing = false;
+
+  async function flush() {
+    if (!client || flushing) return { ok: !client ? null : true, pending: load().length };
+    const q = load(); if (!q.length) return { ok: true, pending: 0 };
+    flushing = true;
+    try {
+      for (let i = 0; i < q.length; i += 200) {
+        const { error } = await client.from('attempts').insert(q.slice(i, i + 200));
+        if (error) { save(q.slice(i)); return { ok: false, pending: q.length - i, error }; }
+      }
+      save([]); return { ok: true, pending: 0 };
+    } catch (e) { return { ok: false, pending: load().length, error: e }; }
+    finally { flushing = false; }
+  }
+
+  window.DB = {
+    configured, client,
+    pending: () => load().length,
+    async logAttempt(row) { save([...load(), { student: cfg.STUDENT || 'joury', ...row }]); return flush(); },
+    flush,
+    async getControl() { if (!client) return null; const { data } = await client.from('control').select('*').eq('id', 1).maybeSingle(); return data; },
+    async getCustomQuestions() { if (!client) return []; const { data } = await client.from('custom_questions').select('*').eq('active', true); return data || []; },
+  };
+  window.addEventListener('online', flush);
+  setInterval(flush, 60000);
+})();

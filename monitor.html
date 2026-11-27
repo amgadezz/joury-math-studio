@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0F172A">
+<title>Math Studio Monitor</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app-data.js"></script>
+<script src="db.js"></script>
+<style>
+  body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; }
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
+  .inp { border: 1px solid #CBD5E1; border-radius: 10px; padding: 10px 12px; width: 100%; background: #fff; }
+  .btn { border-radius: 10px; padding: 10px 16px; font-weight: 700; }
+  .flash { animation: flash 1.2s; } @keyframes flash { from { background: #D1FAE5 } to { background: transparent } }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #10B981; box-shadow: 0 0 0 0 rgba(16,185,129,.6); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(16,185,129,0) } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0) } }
+</style>
+</head>
+<body class="text-slate-800">
+<div id="root" class="max-w-6xl mx-auto p-4"></div>
+<script>
+(() => {
+'use strict';
+const D = window.MathStudioData, sb = DB.client, $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const ch = id => D.CHAPTERS.find(c => c.id === id) || { num: '?', title: id, icon: '❔', lessons: [] };
+const pct = (c, a) => a ? Math.round(100 * c / a) : 0;
+const dkey = t => new Date(t).toLocaleDateString('en-CA');
+let rows = [], control = null, customQs = [], live = false;
+
+// ---------- auth ----------
+async function boot() {
+  if (!DB.configured) { rows = localRows(); control = (JSON.parse(localStorage.getItem('joury_math_y6_t1_v1') || '{}')).control; return renderDash(); }
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return renderLogin();
+  await loadAll(); renderDash(); subscribe(); setInterval(loadAll.bind(null, true), 60000);
+}
+function localRows() { try { return (JSON.parse(localStorage.getItem('joury_math_y6_t1_v1')) || {}).log?.slice().reverse() || []; } catch { return []; } }
+function renderLogin(err) {
+  $('#root').innerHTML = `<div class="max-w-sm mx-auto mt-24 card p-6"><div class="text-4xl">📊</div><h1 class="text-xl font-extrabold mt-2">Parent Monitor</h1><p class="text-sm text-slate-500 mb-4">Sign in with the parent account you created in Supabase.</p>
+  <form id="login" class="flex flex-col gap-3"><input class="inp" type="email" name="email" placeholder="Email" required autocomplete="username"><input class="inp" type="password" name="password" placeholder="Password" required autocomplete="current-password">
+  ${err ? `<div class="text-sm text-rose-600">${esc(err)}</div>` : ''}<button class="btn bg-indigo-600 text-white">Sign in</button></form></div>`;
+  $('#login').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); const { error } = await sb.auth.signInWithPassword({ email: f.get('email'), password: f.get('password') }); if (error) renderLogin(error.message); else boot(); };
+}
+
+// ---------- data ----------
+async function loadAll(quiet) {
+  let all = [], from = 0;
+  for (;;) { const { data, error } = await sb.from('attempts').select('*').order('created_at', { ascending: false }).range(from, from + 999); if (error) { console.warn(error); break; } all = all.concat(data); if (data.length < 1000) break; from += 1000; }
+  rows = all;
+  control = await DB.getControl();
+  const { data: cq } = await sb.from('custom_questions').select('*').order('created_at', { ascending: false }); customQs = cq || [];
+  if (quiet) renderDash();
+}
+function subscribe() {
+  sb.channel('attempts-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'attempts' }, p => { rows.unshift(p.new); renderDash(p.new.id); })
+    .subscribe(s => { live = s === 'SUBSCRIBED'; const el = $('#live'); if (el) el.outerHTML = liveBadge(); });
+}
+const liveBadge = () => `<span id="live" class="flex items-center gap-2 text-sm font-semibold ${live ? 'text-emerald-600' : 'text-slate-400'}">${live ? '<span class="live-dot"></span>LIVE' : DB.configured ? '○ connecting…' : '💾 Local demo mode'}</span>`;
+
+// ---------- analytics ----------
+function analytics() {
+  const total = rows.length, ok = rows.filter(r => r.is_correct).length, first = rows.filter(r => r.first_try).length;
+  const days = [...new Set(rows.map(r => dkey(r.created_at)))].sort().reverse();
+  let streak = 0; for (let i = 0; ; i++) { const k = dkey(Date.now() - i * 864e5); if (days.includes(k)) streak++; else if (i > 0) break; if (i > 400) break; }
+  const td = dkey(Date.now()), todayRows = rows.filter(r => dkey(r.created_at) === td);
+  const mins = Math.round(todayRows.reduce((s, r) => s + Math.min(r.time_ms || 0, 300000), 0) / 60000);
+  const by = {};
+  rows.forEach(r => { const c = by[r.chapter] || (by[r.chapter] = { a: 0, c: 0, hint: 0, t: 0, lessons: {} }); c.a++; if (r.first_try) c.c++; if (r.hint_used) c.hint++; c.t += Math.min(r.time_ms || 0, 300000); const l = c.lessons[r.lesson] || (c.lessons[r.lesson] = { a: 0, c: 0, recent: [] }); l.a++; if (r.first_try) l.c++; if (l.recent.length < 10) l.recent.push(r.first_try); });
+  const weak = [];
+  Object.entries(by).forEach(([cid, c]) => Object.entries(c.lessons).forEach(([li, l]) => { if (l.a >= 5 && pct(l.c, l.a) < 70) weak.push({ cid, li: +li, p: pct(l.c, l.a), a: l.a }); }));
+  weak.sort((a, b) => a.p - b.p);
+  return { total, ok, first, streak, last: rows[0]?.created_at, todayN: todayRows.length, todayAcc: pct(todayRows.filter(r => r.first_try).length, todayRows.length), mins, by, weak };
+}
+function ago(t) { if (!t) return '—'; const s = (Date.now() - new Date(t)) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago'; }
+
+// ---------- view ----------
+function kpi(label, val, sub, col = 'text-slate-900') { return `<div class="card p-4"><div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">${label}</div><div class="text-3xl font-extrabold ${col} mt-1">${val}</div><div class="text-xs text-slate-500 mt-1">${sub}</div></div>`; }
+function chart14() {
+  const days = Array.from({ length: 14 }, (_, i) => dkey(Date.now() - (13 - i) * 864e5)), m = {};
+  rows.forEach(r => { const k = dkey(r.created_at); (m[k] = m[k] || { n: 0, c: 0 }).n++; if (r.first_try) m[k].c++; });
+  const max = Math.max(10, ...days.map(d => m[d]?.n || 0)), W = 700, H = 180, bw = W / 14;
+  return `<svg viewBox="0 0 ${W} ${H + 30}" width="100%">${days.map((d, i) => { const v = m[d] || { n: 0, c: 0 }, h = v.n / max * H, hc = v.c / max * H;
+    return `<g><title>${d}: ${v.n} questions, ${pct(v.c, v.n)}% first-try</title><rect x="${i * bw + 6}" y="${H - h}" width="${bw - 12}" height="${h}" rx="5" fill="#C7D2FE"/><rect x="${i * bw + 6}" y="${H - hc}" width="${bw - 12}" height="${hc}" rx="5" fill="#4F46E5"/>${v.n ? `<text x="${i * bw + bw / 2}" y="${H - h - 5}" text-anchor="middle" font-size="12" font-weight="700" fill="#1E293B">${v.n}</text>` : ''}<text x="${i * bw + bw / 2}" y="${H + 18}" text-anchor="middle" font-size="11" fill="#64748B">${d.slice(8)}/${d.slice(5, 7)}</text></g>`; }).join('')}</svg>
+  <div class="flex gap-4 text-xs text-slate-500 mt-1"><span><span class="inline-block w-3 h-3 rounded bg-indigo-600 align-middle"></span> correct first try</span><span><span class="inline-block w-3 h-3 rounded bg-indigo-200 align-middle"></span> total answered</span></div>`;
+}
+const heat = p => p >= 80 ? 'bg-emerald-500 text-white' : p >= 70 ? 'bg-emerald-200' : p >= 50 ? 'bg-amber-300' : 'bg-rose-400 text-white';
+function heatmap(A) {
+  const unl = control?.unlocked || D.CHAPTERS.filter(c => c.term === 1).map(c => c.id);
+  const list = D.CHAPTERS.filter(c => unl.includes(c.id) || A.by[c.id]);
+  return `<div class="flex flex-col gap-2">${list.map(c => { const s = A.by[c.id];
+    return `<div class="flex items-center gap-3"><div class="w-48 shrink-0 text-sm"><span class="font-bold">${c.icon} Ch ${c.num}</span> <span class="text-slate-500">${esc(c.title)}</span></div>
+      <div class="w-14 shrink-0 text-center text-sm font-bold rounded-lg py-1 ${s ? heat(pct(s.c, s.a)) : 'bg-slate-100 text-slate-400'}">${s ? pct(s.c, s.a) + '%' : '—'}</div>
+      <div class="flex flex-wrap gap-1">${c.lessons.map((l, i) => { const x = s?.lessons[i]; return `<span title="${esc(l)}${x ? ` — ${pct(x.c, x.a)}% of ${x.a}` : ' — not practised'}" class="text-xs px-2 py-1 rounded-md ${x ? heat(pct(x.c, x.a)) : 'bg-slate-100 text-slate-400'}">L${i + 1}${x ? ' ' + pct(x.c, x.a) + '%' : ''}</span>`; }).join('')}</div>
+      <div class="ml-auto text-xs text-slate-400 shrink-0 hidden md:block">${s ? `${s.a} q · ${Math.round(s.t / s.a / 1000)}s avg · ${pct(s.hint, s.a)}% hints` : ''}</div></div>`; }).join('')}</div>`;
+}
+function logTable(newId) {
+  return `<div class="overflow-x-auto max-h-[480px] overflow-y-auto"><table class="w-full text-sm"><thead class="sticky top-0 bg-white"><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Time</th><th class="pr-3">Ch</th><th class="pr-3">Question</th><th class="pr-3">Joury</th><th class="pr-3">Answer</th><th class="pr-3">Result</th><th>⏱</th></tr></thead><tbody>
+  ${rows.slice(0, 150).map(r => { const c = ch(r.chapter); return `<tr class="border-b border-slate-100 ${r.id === newId ? 'flash' : ''}"><td class="py-2 pr-3 whitespace-nowrap text-slate-500">${new Date(r.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td class="pr-3 whitespace-nowrap">${c.icon} ${c.num}.${(r.lesson ?? 0) + 1}</td><td class="pr-3 max-w-xs">${esc(r.question)}</td><td class="pr-3 font-semibold">${esc(r.user_answer)}</td><td class="pr-3">${esc(r.correct_answer)}</td>
+    <td class="pr-3 whitespace-nowrap">${r.first_try ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-xs">CORRECT</span>' : r.is_correct ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-xs">' + (r.hint_used ? 'WITH HINT' : '2ND TRY') + '</span>' : '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-xs">WRONG</span>'} ${r.mode === 'mock' ? '<span class="text-xs text-slate-400">mock</span>' : r.mode === 'mistakes' ? '<span class="text-xs text-slate-400">review</span>' : ''}</td><td class="text-slate-500">${r.time_ms ? Math.round(r.time_ms / 1000) + 's' : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="py-6 text-center text-slate-400">No answers yet</td></tr>'}</tbody></table></div>`;
+}
+const chOpts = (sel, all) => D.CHAPTERS.filter(c => all || true).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>Ch ${c.num} — ${esc(c.title)}</option>`).join('');
+function controls() {
+  if (!DB.configured) return `<div class="card p-5 text-sm text-slate-500">Remote controls become available after Supabase is connected (see README).</div>`;
+  const unl = control?.unlocked || [];
+  return `<div class="grid md:grid-cols-2 gap-4">
+  <div class="card p-5"><h3 class="font-extrabold mb-3">🎯 Today's mission</h3><form id="focusF" class="flex flex-col gap-3"><select name="ch" class="inp"><option value="">— No mission —</option>${chOpts(control?.focus_chapter)}</select>
+    <input name="note" class="inp" maxlength="140" placeholder="Note for Joury, e.g. Let's master Rounding before dinner!" value="${esc(control?.focus_note || '')}"><button class="btn bg-amber-500 text-white">Send mission</button></form>
+    <h3 class="font-extrabold mt-6 mb-2">🔓 Unlocked chapters</h3><form id="unlockF"><div class="grid grid-cols-2 gap-1 text-sm max-h-56 overflow-y-auto">${D.CHAPTERS.map(c => `<label class="flex items-center gap-2 py-1"><input type="checkbox" name="u" value="${c.id}" ${unl.includes(c.id) ? 'checked' : ''}> ${c.num}. ${esc(c.title)}${D.hasGenerator(c.id) ? '' : ' <span class="text-xs text-slate-400">(custom only)</span>'}</label>`).join('')}</div><button class="btn bg-slate-800 text-white mt-3">Save unlocked chapters</button></form></div>
+  <div class="card p-5"><h3 class="font-extrabold mb-3">➕ Push a workbook question</h3><form id="qF" class="flex flex-col gap-3">
+    <div class="grid grid-cols-2 gap-2"><select name="chapter" id="qCh" class="inp">${chOpts('ch1')}</select><select name="lesson" id="qL" class="inp"></select></div>
+    <select name="type" id="qType" class="inp"><option value="input">Type the answer</option><option value="mcq">Multiple choice</option></select>
+    <textarea name="prompt" class="inp" rows="2" required placeholder="Question, e.g. Round 4.567 to the nearest tenth."></textarea>
+    <input name="answer" class="inp" required placeholder="Correct answer, e.g. 4.6">
+    <div id="optsBox" class="hidden grid grid-cols-3 gap-2"><input name="o1" class="inp" placeholder="Wrong option 1"><input name="o2" class="inp" placeholder="Wrong option 2"><input name="o3" class="inp" placeholder="Wrong option 3"></div>
+    <input name="s1" class="inp" required placeholder="Step 1 (shown as the hint)"><input name="s2" class="inp" placeholder="Step 2"><input name="s3" class="inp" placeholder="Step 3">
+    <div class="grid grid-cols-2 gap-2"><select name="vis" class="inp"><option value="">No diagram</option><option value="numberline">Number line</option><option value="placevalue">Place value table</option><option value="areagrid">Bar model</option></select><input name="vp" class="inp" placeholder="Diagram values"></div>
+    <div class="text-xs text-slate-500">Diagram values — number line: <code>min,max,mark</code> (e.g. 4.5,4.6,4.567) · place value: <code>number</code> · bar model: <code>part,part</code></div>
+    <button class="btn bg-indigo-600 text-white">Push to Joury's app</button></form>
+    ${customQs.length ? `<h4 class="font-bold mt-5 mb-2 text-sm">Pushed questions (${customQs.filter(q => q.active).length} active)</h4><div class="max-h-48 overflow-y-auto text-sm flex flex-col gap-1">${customQs.map(q => `<div class="flex items-center gap-2 ${q.active ? '' : 'opacity-40'}"><span class="text-xs text-slate-500 shrink-0">Ch ${ch(q.chapter).num}</span><span class="flex-1 truncate">${esc(q.prompt)}</span><button data-toggle="${q.id}" data-active="${q.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${q.active ? 'Hide' : 'Show'}</button></div>`).join('')}</div>` : ''}
+  </div></div>`;
+}
+
+function renderDash(newId) {
+  const A = analytics(), open = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && $('#ctrl')?.contains(document.activeElement);
+  const html = `<header class="flex flex-wrap items-center justify-between gap-3 mb-4"><div><h1 class="text-2xl font-extrabold">📊 Joury's Math Monitor</h1><div class="text-sm text-slate-500">Last active ${ago(A.last)}</div></div>
+    <div class="flex items-center gap-3">${liveBadge()}<button id="refresh" class="btn bg-white border text-sm">↻ Refresh</button><button id="csv" class="btn bg-white border text-sm">⬇ CSV</button>${DB.configured ? '<button id="out" class="btn bg-white border text-sm">Sign out</button>' : ''}</div></header>
+  ${!DB.configured ? '<div class="card p-4 mb-4 bg-amber-50 border border-amber-200 text-sm"><b>Local demo mode.</b> This shows answers from this browser only. Connect Supabase in <code>config.js</code> to monitor Joury\'s phone remotely (see README).</div>' : ''}
+  <section class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+    ${kpi('Today', A.todayN, `${A.mins} min · ${A.todayAcc}% first try`, 'text-indigo-600')}${kpi('Total solved', A.total, `${A.ok} correct in the end`)}${kpi('First-try accuracy', pct(A.first, A.total) + '%', 'no hint, first attempt', pct(A.first, A.total) >= 70 ? 'text-emerald-600' : 'text-amber-600')}${kpi('Day streak', '🔥 ' + A.streak, 'days in a row')}${kpi('Mistakes', A.total - A.first, 'go to her review queue', 'text-rose-600')}
+  </section>
+  ${A.weak.length ? `<section class="card p-4 mb-4 border-l-4 border-rose-400"><h2 class="font-extrabold mb-2">⚠️ Needs attention</h2><div class="flex flex-wrap gap-2">${A.weak.slice(0, 8).map(w => `<span class="text-sm bg-rose-50 text-rose-800 px-3 py-1.5 rounded-lg"><b>Ch ${ch(w.cid).num}</b> ${esc(ch(w.cid).lessons[w.li] || '')} — ${w.p}% (${w.a} tries)</span>`).join('')}</div></section>` : ''}
+  <section class="grid md:grid-cols-5 gap-4 mb-4"><div class="card p-5 md:col-span-2"><h2 class="font-extrabold mb-3">Last 14 days</h2>${chart14()}</div><div class="card p-5 md:col-span-3"><h2 class="font-extrabold mb-3">Mastery by chapter & lesson <span class="text-xs font-normal text-slate-500">(first-try %)</span></h2>${heatmap(A)}</div></section>
+  <section class="card p-5 mb-4"><h2 class="font-extrabold mb-3">Live activity</h2>${logTable(newId)}</section>
+  <section id="ctrl" class="mb-10"><h2 class="font-extrabold text-lg mb-3">Remote control</h2>${controls()}</section>`;
+  if (open) { // don't wipe a form being typed in: update everything except controls
+    const tmp = document.createElement('div'); tmp.innerHTML = html; tmp.querySelector('#ctrl').replaceWith($('#ctrl')); $('#root').replaceChildren(...tmp.childNodes);
+  } else { $('#root').innerHTML = html; wireForms(); }
+  wireTop();
+}
+function wireTop() {
+  $('#refresh').onclick = async () => { if (DB.configured) await loadAll(); else rows = localRows(); renderDash(); };
+  $('#csv').onclick = () => { const cols = ['created_at', 'mode', 'chapter', 'lesson', 'question', 'user_answer', 'correct_answer', 'is_correct', 'first_try', 'hint_used', 'tries', 'time_ms']; const csv = [cols.join(',')].concat(rows.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = `joury-math-${dkey(Date.now())}.csv`; a.click(); };
+  if ($('#out')) $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+}
+function lessonOpts() { const c = ch($('#qCh').value); $('#qL').innerHTML = c.lessons.map((l, i) => `<option value="${i}">L${i + 1} ${esc(l)}</option>`).join(''); }
+function wireForms() {
+  if (!DB.configured) return;
+  lessonOpts(); $('#qCh').onchange = lessonOpts;
+  $('#qType').onchange = e => $('#optsBox').classList.toggle('hidden', e.target.value !== 'mcq');
+  $('#focusF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); await save('control', { focus_chapter: f.get('ch') || null, focus_note: f.get('note') || null, updated_at: new Date().toISOString() }, 'Mission sent ✓'); };
+  $('#unlockF').onsubmit = async e => { e.preventDefault(); await save('control', { unlocked: new FormData(e.target).getAll('u'), updated_at: new Date().toISOString() }, 'Chapters updated ✓'); };
+  $('#qF').onsubmit = async e => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); let visual = null; const vp = (f.vp || '').split(',').map(s => s.trim()).filter(Boolean);
+    if (f.vis === 'numberline' && vp.length >= 2) { const [mn, mx, mk] = vp.map(Number); visual = { type: 'numberline', min: mn, max: mx, step: (mx - mn) / 10, points: isNaN(mk) ? [] : [{ v: mk, label: String(mk), color: '#4F46E5' }] }; }
+    if (f.vis === 'placevalue' && vp[0]) visual = { type: 'placevalue', ...pvCfg(vp[0]) };
+    if (f.vis === 'areagrid' && vp.length >= 2) visual = { type: 'areagrid', colHeads: vp, rowHeads: ['bar'], cells: [vp], summary: `total = ${vp.reduce((s, x) => s + (+x || 0), 0)}` };
+    const row = { chapter: f.chapter, lesson: +f.lesson, type: f.type, prompt: f.prompt.trim(), answer: f.answer.trim(), options: f.type === 'mcq' ? [f.answer, f.o1, f.o2, f.o3].map(s => (s || '').trim()).filter(Boolean) : null, steps: [f.s1, f.s2, f.s3].map(s => (s || '').trim()).filter(Boolean), visual };
+    if (row.type === 'mcq' && row.options.length < 2) return alert('Add at least one wrong option.');
+    const { error } = await sb.from('custom_questions').insert(row); if (error) return alert(error.message);
+    toast('Question pushed ✓'); await loadAll(); renderDash();
+  };
+  document.querySelectorAll('[data-toggle]').forEach(b => b.onclick = async () => { await sb.from('custom_questions').update({ active: b.dataset.active !== 'true' }).eq('id', b.dataset.toggle); await loadAll(); renderDash(); });
+}
+function pvCfg(n) { const tmp = { ...D }; const q = { type: 'placevalue' }; const s = String(n).replace(/,/g, ''); const [i, d = ''] = s.split('.'); const INT = ['O', 'T', 'H', 'Th', 'TTh', 'HTh', 'M', 'TM', 'HM', 'B', 'TB', 'HB'], DEC = ['t', 'h', 'th'];
+  const cols = INT.slice(0, i.length).reverse().concat(d ? ['•'] : [], DEC.slice(0, d.length)); return { cols, rows: [i.split('').concat(d ? ['•'] : [], d.split(''))] }; }
+async function save(table, patch, msg) { const { error } = await sb.from(table).update(patch).eq('id', 1); if (error) return alert(error.message); control = await DB.getControl(); toast(msg); renderDash(); }
+function toast(m) { const t = document.createElement('div'); t.className = 'fixed bottom-6 right-6 bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg z-50'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2500); }
+
+setInterval(() => { if (!DB.configured) { rows = localRows(); renderDash(); } }, 15000);
+boot();
+})();
+</script>
+</body>
+</html>
