@@ -76,20 +76,35 @@ Rules for each question:
 - Double-check every answer by calculation.
 Chapters:\n${list}`;
 
-  const model = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
-  let res: Response;
-  try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.4 },
-      }),
-    });
-  } catch { return fail("Could not reach Gemini"); }
-  if (res.status === 429) return fail("Gemini free limit reached for today: try again tomorrow", 429);
-  if (!res.ok) return fail(`Gemini error ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  // Free-tier models are sometimes overloaded (503) or rate-limited (429): retry, then fall back to other free models.
+  const models = [...new Set([Deno.env.get("GEMINI_MODEL"), "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(Boolean))] as string[];
+  const payload = JSON.stringify({
+    contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.4 },
+  });
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let res: Response | null = null, lastErr = "";
+  outer: for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: payload,
+        });
+      } catch { lastErr = "Could not reach Gemini"; res = null; await sleep(1500); continue; }
+      if (res.ok) break outer;
+      const detail = (await res.text()).slice(0, 160);
+      lastErr = `Gemini ${model} error ${res.status}: ${detail}`;
+      if (res.status === 404 || res.status === 400) continue outer;        // model not available on this key: try the next one
+      if (res.status === 429 || res.status >= 500) { await sleep(attempt ? 4000 : 2000); continue; }   // busy / limit: wait, retry, then next model
+      break outer;                                                         // other errors (e.g. bad key): stop
+    }
+  }
+  if (!res || !res.ok) {
+    if (/ 403| 401/.test(lastErr) || /API key/i.test(lastErr)) return fail("Gemini rejected the API key: check the GEMINI_API_KEY secret", 502);
+    if (/ 429/.test(lastErr)) return fail("Gemini free limit reached: try again later or tomorrow", 429);
+    if (/ 5\d\d/.test(lastErr)) return fail("Gemini is busy right now (503): try again in a few minutes", 503);
+    return fail(lastErr || "Gemini did not answer");
+  }
 
   let qs: Q[] = [];
   try {
