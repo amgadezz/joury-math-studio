@@ -1,4 +1,16 @@
--- Joury's Math Studio — run once in Supabase → SQL Editor → New query → Run
+-- Joury's Math Studio — complete database setup with role-based access (RBAC).
+-- Safe to run again at any time: Supabase → SQL Editor → New query → paste all → Run.
+-- Roles:  parent  = monitor, controls, rewards (Dad and Mom accounts)
+--         student = practise, save answers, manage own wishlist (Joury)
+--         no login = no access at all
+-- After running, assign roles with supabase-roles.sql.
+
+-- ============ TABLES ============
+create table if not exists profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null check (role in ('parent', 'student')),
+  display_name text not null
+);
 
 create table if not exists attempts (
   id bigint generated always as identity primary key,
@@ -28,6 +40,7 @@ create table if not exists control (
   updated_at timestamptz default now()
 );
 insert into control (id) values (1) on conflict do nothing;
+alter table control add column if not exists updated_by text;
 
 create table if not exists custom_questions (
   id bigint generated always as identity primary key,
@@ -43,33 +56,149 @@ create table if not exists custom_questions (
   visual jsonb
 );
 
--- Row Level Security: the student app (anon) can only INSERT attempts and READ control/questions.
--- Only the signed-in parent (authenticated) can read attempts and change control/questions.
+create table if not exists milestones (
+  id bigint generated always as identity primary key,
+  created_at timestamptz default now(),
+  title text not null,
+  points int not null check (points > 0),
+  max_egp int not null check (max_egp > 0),
+  active boolean default true
+);
+
+create table if not exists wishlist (
+  id bigint generated always as identity primary key,
+  created_at timestamptz default now(),
+  milestone_id bigint references milestones(id) on delete set null,   -- null = waiting for a parent to set the goal
+  title text not null check (char_length(title) between 1 and 80),
+  url text check (url is null or url ~* '^https?://'),
+  price_egp numeric(10,2) not null check (price_egp > 0),
+  status text not null default 'pending' check (status in ('pending','wished','claimed','approved','delivered','rejected')),
+  parent_note text,
+  updated_at timestamptz default now()
+);
+alter table wishlist add column if not exists updated_by text;
+
+-- ============ ROLE HELPERS ============
+create or replace function public.app_role() returns text language sql stable security definer set search_path = public as $$
+  select role from profiles where user_id = auth.uid();
+$$;
+create or replace function public.app_name() returns text language sql stable security definer set search_path = public as $$
+  select display_name from profiles where user_id = auth.uid();
+$$;
+revoke all on function public.app_role() from public;  grant execute on function public.app_role() to authenticated;
+revoke all on function public.app_name() from public;  grant execute on function public.app_name() to authenticated;
+
+-- Joury's total points without exposing her answers
+create or replace function public.student_points() returns bigint language sql stable security definer set search_path = public as $$
+  select case when public.app_role() is null then 0 else (select coalesce(sum(xp), 0) from attempts) end;
+$$;
+revoke all on function public.student_points() from public, anon;
+grant execute on function public.student_points() to authenticated;
+
+-- ============ WISHLIST RULES (server-side) ============
+create or replace function wishlist_check_price() returns trigger language plpgsql security definer set search_path = public as $$
+declare cap int;
+begin
+  if coalesce(public.app_role(), '') <> 'parent' then
+    if tg_op = 'INSERT' and new.milestone_id is not null then raise exception 'Only a parent can set the goal'; end if;
+    if tg_op = 'UPDATE' then
+      if new.milestone_id is distinct from old.milestone_id then raise exception 'Only a parent can change the goal'; end if;
+      if (new.title, new.url, new.price_egp) is distinct from (old.title, old.url, old.price_egp) and old.status not in ('pending', 'wished') then
+        raise exception 'This wish can no longer be edited';
+      end if;
+      if new.price_egp <> old.price_egp and new.milestone_id is not null then   -- price changed: parent must re-set the goal
+        new.milestone_id := null; new.status := 'pending';
+      end if;
+    end if;
+  end if;
+  if new.milestone_id is null then
+    if new.status not in ('pending', 'rejected') then raise exception 'Set a milestone first'; end if;
+  else
+    select max_egp into cap from milestones where id = new.milestone_id;
+    if cap is null then raise exception 'Milestone not found'; end if;
+    if new.price_egp > cap then raise exception 'Price % EGP is more than this milestone allows (% EGP)', new.price_egp, cap; end if;
+  end if;
+  new.updated_at := now();
+  new.updated_by := public.app_name();
+  return new;
+end $$;
+drop trigger if exists wishlist_price on wishlist;
+create trigger wishlist_price before insert or update on wishlist for each row execute function wishlist_check_price();
+
+create or replace function control_stamp() returns trigger language plpgsql security definer set search_path = public as $$
+begin new.updated_at := now(); new.updated_by := public.app_name(); return new; end $$;
+drop trigger if exists control_stamp on control;
+create trigger control_stamp before update on control for each row execute function control_stamp();
+
+-- ============ ROW LEVEL SECURITY ============
+alter table profiles enable row level security;
 alter table attempts enable row level security;
 alter table control enable row level security;
 alter table custom_questions enable row level security;
+alter table milestones enable row level security;
+alter table wishlist enable row level security;
 
+-- remove the old (pre-RBAC) policies
 drop policy if exists "student inserts attempts" on attempts;
-create policy "student inserts attempts" on attempts for insert to anon, authenticated with check (true);
 drop policy if exists "parent reads attempts" on attempts;
-create policy "parent reads attempts" on attempts for select to authenticated using (true);
 drop policy if exists "parent deletes attempts" on attempts;
-create policy "parent deletes attempts" on attempts for delete to authenticated using (true);
-
 drop policy if exists "anyone reads control" on control;
-create policy "anyone reads control" on control for select to anon, authenticated using (true);
 drop policy if exists "parent updates control" on control;
-create policy "parent updates control" on control for update to authenticated using (true) with check (true);
-
 drop policy if exists "anyone reads questions" on custom_questions;
-create policy "anyone reads questions" on custom_questions for select to anon, authenticated using (true);
 drop policy if exists "parent writes questions" on custom_questions;
-create policy "parent writes questions" on custom_questions for all to authenticated using (true) with check (true);
+drop policy if exists "anyone reads milestones" on milestones;
+drop policy if exists "parent manages milestones" on milestones;
+drop policy if exists "anyone reads wishlist" on wishlist;
+drop policy if exists "student adds wish" on wishlist;
+drop policy if exists "student claims wish" on wishlist;
+drop policy if exists "student removes wish" on wishlist;
+drop policy if exists "parent manages wishlist" on wishlist;
 
--- Realtime: push new attempts to the parent monitor instantly
-do $$ begin
-  alter publication supabase_realtime add table attempts;
-exception when duplicate_object then null; end $$;
+-- profiles: everyone sees their own row; parents see all
+drop policy if exists "rbac profiles read" on profiles;
+create policy "rbac profiles read" on profiles for select to authenticated using (user_id = auth.uid() or public.app_role() = 'parent');
 
--- IMPORTANT: Authentication → Sign In / Providers → turn OFF "Allow new users to sign up"
--- after creating the parent user (Authentication → Users → Add user), so nobody else can sign up.
+-- attempts: student + parent can add; only parents can read/delete
+drop policy if exists "rbac attempts insert" on attempts;
+create policy "rbac attempts insert" on attempts for insert to authenticated with check (public.app_role() in ('student', 'parent'));
+drop policy if exists "rbac attempts read" on attempts;
+create policy "rbac attempts read" on attempts for select to authenticated using (public.app_role() = 'parent');
+drop policy if exists "rbac attempts delete" on attempts;
+create policy "rbac attempts delete" on attempts for delete to authenticated using (public.app_role() = 'parent');
+
+-- control: any signed-in member reads; parents update
+drop policy if exists "rbac control read" on control;
+create policy "rbac control read" on control for select to authenticated using (public.app_role() is not null);
+drop policy if exists "rbac control update" on control;
+create policy "rbac control update" on control for update to authenticated using (public.app_role() = 'parent') with check (public.app_role() = 'parent');
+
+-- custom questions + milestones: members read; parents manage
+drop policy if exists "rbac questions read" on custom_questions;
+create policy "rbac questions read" on custom_questions for select to authenticated using (public.app_role() is not null);
+drop policy if exists "rbac questions manage" on custom_questions;
+create policy "rbac questions manage" on custom_questions for all to authenticated using (public.app_role() = 'parent') with check (public.app_role() = 'parent');
+drop policy if exists "rbac milestones read" on milestones;
+create policy "rbac milestones read" on milestones for select to authenticated using (public.app_role() is not null);
+drop policy if exists "rbac milestones manage" on milestones;
+create policy "rbac milestones manage" on milestones for all to authenticated using (public.app_role() = 'parent') with check (public.app_role() = 'parent');
+
+-- wishlist: members read; student adds/edits/claims/removes own open wishes; parents do everything
+drop policy if exists "rbac wishlist read" on wishlist;
+create policy "rbac wishlist read" on wishlist for select to authenticated using (public.app_role() is not null);
+drop policy if exists "rbac wishlist student add" on wishlist;
+create policy "rbac wishlist student add" on wishlist for insert to authenticated with check (public.app_role() = 'student' and status = 'pending' and milestone_id is null);
+drop policy if exists "rbac wishlist student edit" on wishlist;
+create policy "rbac wishlist student edit" on wishlist for update to authenticated using (public.app_role() = 'student' and status in ('pending','wished','claimed')) with check (status in ('pending','wished','claimed'));
+drop policy if exists "rbac wishlist student remove" on wishlist;
+create policy "rbac wishlist student remove" on wishlist for delete to authenticated using (public.app_role() = 'student' and status in ('pending','wished'));
+drop policy if exists "rbac wishlist parent" on wishlist;
+create policy "rbac wishlist parent" on wishlist for all to authenticated using (public.app_role() = 'parent') with check (public.app_role() = 'parent');
+
+-- ============ REALTIME ============
+do $$ begin alter publication supabase_realtime add table attempts; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table wishlist; exception when duplicate_object then null; end $$;
+
+-- ============ STARTER MILESTONES ============
+insert into milestones (title, points, max_egp)
+select * from (values ('🥉 Bronze', 500, 50), ('🥈 Silver', 1000, 100), ('🥇 Gold', 2500, 300), ('💎 Diamond', 5000, 700)) v
+where not exists (select 1 from milestones);

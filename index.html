@@ -147,7 +147,7 @@ function header() {
   return `<header class="flex items-center justify-between py-4">
     <button data-go="profile" class="flex items-center gap-3 text-left" aria-label="Profile">
       <span class="text-4xl">${S.avatar}</span>
-      <span><span class="block text-lg font-extrabold leading-tight">Hi Joury!</span><span class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</span></span>
+      <span><span class="block text-lg font-extrabold leading-tight">Hi ${esc(DB.me()?.name || 'Joury')}!</span><span class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</span></span>
     </button>${syncPill()}</header>`;
 }
 function ring(n, goal) {
@@ -304,12 +304,36 @@ function profileView() {
   return `<div class="py-4"><button data-go="home" class="btn px-4 bg-white card">← Back</button></div>
   <div class="card p-5 mb-4"><h2 class="font-extrabold mb-3">Choose your avatar</h2><div class="grid grid-cols-6 gap-2">${AVATARS.map(a => `<button data-avatar="${a}" class="text-3xl rounded-2xl aspect-square ${S.avatar === a ? 'bg-indigo-100 ring-2 ring-indigo-500' : 'bg-slate-50'}">${a}</button>`).join('')}</div></div>
   <div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${S.xp}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
-  <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>`;
+  <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>
+  ${DB.me() ? `<div class="text-center mt-6 text-sm text-slate-500">Logged in as <b>${esc(DB.me().name)}</b><br><button data-act="logout" class="btn px-6 mt-2 bg-white border-2 border-slate-200 text-slate-600">Log out</button></div>` : ''}`;
+}
+
+function loginView(msg) {
+  return `<div class="min-h-[85vh] flex flex-col justify-center">
+  <div class="text-center mb-6"><div class="text-6xl">🦄</div><h1 class="text-3xl font-extrabold mt-2">Joury's Math Studio</h1><p class="text-slate-500 mt-1">Log in to start practising ✨</p></div>
+  <form id="loginForm" method="post" action="#" class="card p-6 flex flex-col gap-4" autocomplete="on">
+    <label class="font-semibold">Username<input id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required class="mt-1 w-full border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-lg" style="min-height:56px" placeholder="joury"></label>
+    <label class="font-semibold">Password<div class="relative mt-1"><input id="lp" name="password" type="password" autocomplete="current-password" required class="w-full border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 pr-14 text-lg" style="min-height:56px"><button type="button" data-act="peek" class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-2 text-xl" aria-label="Show password">👁️</button></div></label>
+    <div id="loginErr" class="text-sm font-semibold text-rose-600">${esc(msg || '')}</div>
+    <button class="btn bg-indigo-600 text-white text-lg">Log in 🚀</button>
+    <p class="text-xs text-center text-slate-400">Tip: when your phone asks "Save password?", tap Save — next time it fills in by itself.</p>
+  </form></div>`;
+}
+async function doLogin(form) {
+  const err = $('#loginErr'), btn = form.querySelector('button:not([type])');
+  btn.disabled = true; btn.textContent = 'Logging in…'; err.textContent = '';
+  const r = await DB.signIn($('#lu').value, $('#lp').value);
+  btn.disabled = false; btn.textContent = 'Log in 🚀';
+  if (r.error) return (err.textContent = r.error === 'Wrong username or password' ? 'Oops! Wrong username or password 🙈' : r.error);
+  if (!r.me || !['student', 'parent'].includes(r.me.role)) { await DB.signOut(); return (err.textContent = 'This account has no access yet — ask your parent.'); }
+  // ask the browser to remember the password (Chrome / Android)
+  try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: $('#lu').value.trim(), password: $('#lp').value, name: r.me.name })); } catch {}
+  view = { name: 'home' }; render(); startCloud();
 }
 
 function render() {
   const v = view.name;
-  $('#app').innerHTML = v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : v === 'rewards' ? rewardsView() : profileView();
+  $('#app').innerHTML = v === 'login' ? loginView() : v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : v === 'rewards' ? rewardsView() : profileView();
   const inp = $('#ans'); if (inp && !inp.disabled) inp.focus({ preventScroll: true });
 }
 
@@ -355,6 +379,8 @@ document.addEventListener('click', e => {
   else if (d.practice) startQuiz('practice', buildPractice(d.practice, d.lesson != null ? +d.lesson : null), chapter(d.practice).title);
   else if (d.mock) startQuiz('mock', buildMock(+d.mock), 'Mock Exam');
   else if (d.claim) { if (confirm('Claim this reward? Your parent will be told.')) DB.setWishStatus(+d.claim, 'claimed').then(e => { if (e) toast('Could not claim — try again'); else { toast('Claimed! 🎉 Waiting for your parent'); celebrate(true); } loadRewards(); }); }
+  else if (d.act === 'peek') { const p = $('#lp'); p.type = p.type === 'password' ? 'text' : 'password'; }
+  else if (d.act === 'logout') { if (confirm('Log out? Your progress is saved.')) DB.signOut().then(() => { view = { name: 'login' }; render(); }); }
   else if (d.editwish) { editWish = +d.editwish; render(); }
   else if (d.canceledit) { editWish = null; render(); }
   else if (d.unwish) { if (confirm('Remove this wish?')) DB.removeWish(+d.unwish).then(loadRewards); }
@@ -367,6 +393,7 @@ document.addEventListener('click', e => {
   else if (d.act === 'mistakes') { const due = dueMistakes(); if (!due.length) return toast(S.mistakes.length ? 'All caught up! Come back tomorrow 🌙' : 'No mistakes to fix yet 🎉'); startQuiz('mistakes', shuffle(due).slice(0, 10).map(m => m.q), 'Fix My Mistakes'); }
 });
 document.addEventListener('submit', e => {
+  if (e.target.id === 'loginForm') { e.preventDefault(); return doLogin(e.target); }
   if (e.target.id === 'wishForm') { e.preventDefault(); return submitWish(e.target); }
   if (e.target.dataset.editform) { e.preventDefault(); return saveWishEdit(e.target); }
   if (e.target.id !== 'ansForm') return; e.preventDefault();
@@ -399,11 +426,19 @@ async function submitWish(form) {
   form.reset(); toast('Added! Your parent will set the goal 💖'); await loadRewards();
 }
 
-render();
-pullCloud();
-setInterval(pullCloud, 5 * 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) pullCloud(); });
-if (!DB.configured) setSync('local');
+let cloudStarted = false;
+function startCloud() {
+  pullCloud();
+  if (cloudStarted) return; cloudStarted = true;
+  setInterval(pullCloud, 5 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && DB.me()) pullCloud(); });
+}
+(async () => {
+  if (!DB.configured) { render(); setSync('local'); return; }
+  const me = await DB.whoami();
+  if (!me || !['student', 'parent'].includes(me.role)) { if (me) await DB.signOut(); view = { name: 'login' }; render(); return; }
+  render(); startCloud();
+})();
 })();
 </script>
 </body>

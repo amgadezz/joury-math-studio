@@ -2,36 +2,41 @@
 
 A Year 6 maths practice app for Joury, plus a live parent monitor. It's static HTML hosted on GitHub Pages, with Supabase as the database.
 
-| Page | URL |
-|---|---|
-| Joury's app | `https://<username>.github.io/joury-math-studio/` |
-| Parent monitor | `https://<username>.github.io/joury-math-studio/monitor.html` |
+| Page | URL | Who logs in |
+|---|---|---|
+| Joury's app | `https://<username>.github.io/joury-math-studio/` | Joury (username `joury`) |
+| Parent monitor | `https://<username>.github.io/joury-math-studio/monitor.html` | Dad or Mom (email) |
 
-Before Supabase is connected, both pages run in **local mode**: everything works, but data stays on the device.
+## Roles (RBAC)
+| Role | Accounts | Can do |
+|---|---|---|
+| `parent` | Dad, Mom | Everything on the monitor: see all answers, missions, unlock chapters, push questions, milestones, approve rewards. Each change is stamped with who made it. |
+| `student` | Joury | Practise and save answers, see missions, add/edit/claim her own wishes. She **cannot** read the answer history or change any settings. |
+| not logged in | — | Nothing. The public key alone has no access to any data. |
 
-## Connect the database (≈10 minutes, free)
-1. Create a free account at https://supabase.com, then create a **New project** (choose a region near you).
-2. Open **SQL Editor → New query**, paste all of `supabase.sql`, and click **Run**.
-3. Create the parent login under **Authentication → Users → Add user → Create new user** (email + password, with "Auto Confirm" ticked).
+## Database setup (run in Supabase → SQL Editor → New query)
+1. Paste all of `supabase.sql` and click **Run**. It is safe to run again at any time.
+2. Create the 3 users under **Authentication → Users → Add user → Create new user** (tick **Auto Confirm User** for each):
+   - Dad: his real email + password
+   - Mom: her real email + password
+   - Joury: email `joury@example.com` + a password she can remember. She logs in with just the username `joury`.
+3. Open `supabase-roles.sql`, paste it into a new query, replace `DAD_EMAIL_HERE` and `MOM_EMAIL_HERE` **in the editor only** (this repo is public), and click **Run**. The result should show 3 rows.
 4. Under **Authentication → Sign In / Providers**, turn **off** "Allow new users to sign up".
-5. Under **Project Settings → API**, copy the **Project URL** and the **anon public** key into `config.js`.
-6. Commit and push. GitHub Pages updates in about a minute.
+5. `config.js` holds the Project URL and the publishable key. Both are public by design.
 
 ## Install on Joury's Android phone
-Open her app URL in Chrome, then **⋮ → Add to Home screen**. It opens full-screen like a normal app.
+Open her app URL in Chrome, then **⋮ → Add to Home screen**. On her first login, tap **Save** when Chrome offers to save the password. She stays logged in after that.
 
 ## How it works
-- **Questions** are generated with fresh random numbers for every lesson in `app-data.js`, so practice never runs out. Term 1 (13 chapters) is built. Other chapters can be unlocked from the monitor and filled with pushed questions until their generators are added.
+- **Questions** are generated with fresh random numbers for every lesson, so practice never runs out. 25 of 28 chapters have generators. Unlock chapters from the monitor.
 - **Every answer** is stored on the phone first, then uploaded. If she's offline, answers queue up and sync automatically later.
-- **Monitor**: new answers appear live. It shows mastery per chapter and lesson, weak-lesson alerts, a 14-day chart, time per question and hint usage. From it you can send a mission, unlock chapters, push workbook questions and export a CSV.
-- **Security**: the anon key in `config.js` is public by design. Row Level Security lets the app only *add* answers. Only your signed-in parent account can read them or change settings.
-
-## Files
-`index.html` (student app) · `monitor.html` (parent) · `app-data.js` (curriculum, generators, diagrams) · `db.js` (sync) · `config.js` (keys) · `supabase.sql` (schema) · `SPEC.md` (design spec)
+- **Monitor**: new answers appear live. It shows mastery per chapter and lesson, weak-lesson alerts, a 14-day chart, time per question, hint usage, a mission, unlocked chapters, pushed questions and CSV export.
 
 ## Rewards & wishlist
-Run `supabase-rewards.sql` once in the SQL Editor, the same way as `supabase.sql`. It creates four starter milestones (Bronze 500 pts/50 EGP, Silver 1000/100, Gold 2500/300, Diamond 5000/700), which you can change on the monitor.
-- Joury earns points as she practises (10 for right first time, 5 with a hint or 2nd try).
-- In 🎁 My Wishlist she adds a wish: a name, an optional link and a price in EGP.
-- On the monitor you set its goal by picking a milestone. **Only milestones whose EGP value covers the price can be chosen.** The database enforces this, and only the parent can set or change a goal.
-- When she has enough points she taps **Claim**. You'll see it on the monitor, where you can Approve, Reject (her points come back) or Mark delivered.
+- Joury earns points as she practises (10 for right first time, 5 with a hint or 2nd try, 1 for trying).
+- In 🎁 My Wishlist she adds a wish (name, optional link, price in EGP) and can edit it until it's claimed.
+- A parent sets its goal by picking a milestone. **Only milestones whose EGP value covers the price can be chosen**, and the database enforces this. If she changes the price later, the wish goes back to the parent for a new goal.
+- When she has enough points she taps **Claim**, and a parent can Approve, Reject (her points come back) or Mark delivered.
+
+## Files
+`index.html` (student app) · `monitor.html` (parent) · `app-data.js` + `app-data-phase2.js` (curriculum, generators, diagrams) · `db.js` (sync + login) · `config.js` (keys) · `supabase.sql` (schema + RBAC) · `supabase-roles.sql` (assign roles) · `SPEC.md`

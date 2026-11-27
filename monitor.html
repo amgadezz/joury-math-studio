@@ -39,16 +39,23 @@ let rows = [], control = null, customQs = [], live = false, milestones = [], wis
 // ---------- auth ----------
 async function boot() {
   if (!DB.configured) { rows = localRows(); control = (JSON.parse(localStorage.getItem('joury_math_y6_t1_v1') || '{}')).control; return renderDash(); }
-  const { data } = await sb.auth.getSession();
-  if (!data.session) return renderLogin();
+  const me = await DB.whoami();
+  if (!me) return renderLogin();
+  if (me.role !== 'parent') { await DB.signOut(); return renderLogin(`"${me.name}" is not a parent account.`); }
   await loadAll(); renderDash(); subscribe(); setInterval(loadAll.bind(null, true), 60000);
 }
 function localRows() { try { return (JSON.parse(localStorage.getItem('joury_math_y6_t1_v1')) || {}).log?.slice().reverse() || []; } catch { return []; } }
 function renderLogin(err) {
-  $('#root').innerHTML = `<div class="max-w-sm mx-auto mt-24 card p-6"><div class="text-4xl">📊</div><h1 class="text-xl font-extrabold mt-2">Parent Monitor</h1><p class="text-sm text-slate-500 mb-4">Sign in with the parent account you created in Supabase.</p>
-  <form id="login" class="flex flex-col gap-3"><input class="inp" type="email" name="email" placeholder="Email" required autocomplete="username"><input class="inp" type="password" name="password" placeholder="Password" required autocomplete="current-password">
+  $('#root').innerHTML = `<div class="max-w-sm mx-auto mt-24 card p-6"><div class="text-4xl">📊</div><h1 class="text-xl font-extrabold mt-2">Parent Monitor</h1><p class="text-sm text-slate-500 mb-4">Sign in with your parent account (Dad or Mom).</p>
+  <form id="login" method="post" action="#" class="flex flex-col gap-3"><input class="inp" type="email" name="email" placeholder="Email" required autocomplete="username"><input class="inp" type="password" name="password" placeholder="Password" required autocomplete="current-password">
   ${err ? `<div class="text-sm text-rose-600">${esc(err)}</div>` : ''}<button class="btn bg-indigo-600 text-white">Sign in</button></form></div>`;
-  $('#login').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); const { error } = await sb.auth.signInWithPassword({ email: f.get('email'), password: f.get('password') }); if (error) renderLogin(error.message); else boot(); };
+  $('#login').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target), r = await DB.signIn(f.get('email'), f.get('password'));
+    if (r.error) return renderLogin(r.error);
+    if (r.me?.role !== 'parent') { await DB.signOut(); return renderLogin('This account does not have parent access.'); }
+    try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: f.get('email'), password: f.get('password'), name: r.me.name })); } catch {}
+    boot();
+  };
 }
 
 // ---------- data ----------
@@ -136,7 +143,7 @@ function controls() {
 
 function renderDash(newId) {
   const A = analytics(), open = document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && $('#ctrl')?.contains(document.activeElement);
-  const html = `<header class="flex flex-wrap items-center justify-between gap-3 mb-4"><div><h1 class="text-2xl font-extrabold">📊 Joury's Math Monitor</h1><div class="text-sm text-slate-500">Last active ${ago(A.last)}</div></div>
+  const html = `<header class="flex flex-wrap items-center justify-between gap-3 mb-4"><div><h1 class="text-2xl font-extrabold">📊 Joury's Math Monitor</h1><div class="text-sm text-slate-500">Last active ${ago(A.last)}${DB.me() ? ` · signed in as <b>${esc(DB.me().name)}</b>` : ''}${control?.updated_by ? ` · settings last changed by ${esc(control.updated_by)}` : ''}</div></div>
     <div class="flex items-center gap-3">${liveBadge()}<button id="refresh" class="btn bg-white border text-sm">↻ Refresh</button><button id="csv" class="btn bg-white border text-sm">⬇ CSV</button>${DB.configured ? '<button id="out" class="btn bg-white border text-sm">Sign out</button>' : ''}</div></header>
   ${!DB.configured ? '<div class="card p-4 mb-4 bg-amber-50 border border-amber-200 text-sm"><b>Local demo mode.</b> This shows answers from this browser only. Connect Supabase in <code>config.js</code> to monitor Joury\'s phone remotely (see README).</div>' : ''}
   <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
@@ -195,7 +202,7 @@ function rewardsPanel() {
     <form id="msF" class="grid grid-cols-3 gap-2"><input name="title" class="inp col-span-3" required maxlength="40" placeholder="Name, e.g. 🥈 Silver"><input name="points" class="inp" required type="number" min="1" placeholder="Points"><input name="egp" class="inp" required type="number" min="1" placeholder="Max EGP"><button class="btn bg-pink-500 text-white">Add</button></form>
     <div class="text-xs text-slate-500 mt-2">Joury adds wishes with a price; you then pick a milestone. Only milestones whose EGP value covers the price can be chosen (enforced by the database).</div></div>
   <div class="card p-5 md:col-span-3"><h3 class="font-extrabold mb-2">Joury's wishlist</h3><div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-2">Wish</th><th class="pr-2">Price</th><th class="pr-2">Milestone</th><th class="pr-2">Status</th><th></th></tr></thead><tbody>
-    ${wishes.map(w => `<tr class="border-b border-slate-100"><td class="py-2 pr-2">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</td><td class="pr-2 whitespace-nowrap">${Number(w.price_egp)} EGP</td><td class="pr-2">${['pending', 'wished'].includes(w.status) ? goalPicker(w) : esc(w.milestone_id ? msTitle(w.milestone_id) : '—')}</td><td class="pr-2"><span class="px-2 py-0.5 rounded text-xs font-bold ${badge[w.status]}">${w.status.toUpperCase()}</span></td>
+    ${wishes.map(w => `<tr class="border-b border-slate-100"><td class="py-2 pr-2">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</td><td class="pr-2 whitespace-nowrap">${Number(w.price_egp)} EGP</td><td class="pr-2">${['pending', 'wished'].includes(w.status) ? goalPicker(w) : esc(w.milestone_id ? msTitle(w.milestone_id) : '—')}</td><td class="pr-2"><span class="px-2 py-0.5 rounded text-xs font-bold ${badge[w.status]}">${w.status.toUpperCase()}</span>${w.updated_by && !['pending', 'wished', 'claimed'].includes(w.status) ? `<div class="text-xs text-slate-400 mt-0.5">by ${esc(w.updated_by)}</div>` : ''}</td>
       <td class="whitespace-nowrap text-right">${w.status === 'pending' ? `<button data-wish="${w.id}" data-to="rejected" class="text-xs font-bold text-rose-600 px-2 py-1">Reject</button>` : w.status === 'claimed' ? `<button data-wish="${w.id}" data-to="approved" class="text-xs font-bold text-emerald-600 px-2 py-1">Approve</button><button data-wish="${w.id}" data-to="rejected" class="text-xs font-bold text-rose-600 px-2 py-1">Reject</button>` : w.status === 'approved' ? `<button data-wish="${w.id}" data-to="delivered" class="text-xs font-bold text-indigo-600 px-2 py-1">Mark delivered</button>` : w.status === 'rejected' ? `<button data-wish="${w.id}" data-to="${w.milestone_id ? 'wished' : 'pending'}" class="text-xs font-bold text-slate-500 px-2 py-1">Reopen</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">No wishes yet</td></tr>'}
   </tbody></table></div><div class="text-xs text-slate-500 mt-2">Points are deducted when she claims. Rejecting returns her points.</div></div></div>`;
 }
