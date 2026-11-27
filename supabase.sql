@@ -1,4 +1,4 @@
--- Family Learning Studio — complete database setup (multi-family, multi-child, multi-subject) with role-based access.
+-- Family StudyPal — complete database setup (multi-family, multi-child, multi-subject) with role-based access.
 -- Safe to run again at any time: Supabase → SQL Editor → New query → paste ALL → Run (nothing highlighted).
 --   parent  = monitor, controls, rewards, adds children        (sees only their own family)
 --   student = practise, wishlist, ask for help, chat            (sees only their own progress)

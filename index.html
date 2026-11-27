@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#4F46E5">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Learning Studio</title>
+<title>StudyPal</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
@@ -530,7 +530,7 @@ let pTab = 'me';
 
 function loginView(msg) {
   return `<div class="min-h-[85vh] flex flex-col justify-center">
-  <div class="text-center mb-6"><div class="text-6xl">🦄</div><h1 class="text-3xl font-extrabold mt-2">Learning Studio</h1><p class="text-slate-500 mt-1">Log in to start practising ✨</p></div>
+  <div class="text-center mb-6"><div class="text-6xl">🦄</div><h1 class="text-3xl font-extrabold mt-2">StudyPal</h1><p class="text-slate-500 mt-1">Log in to start practising ✨</p></div>
   <form id="loginForm" method="post" action="#" class="card p-6 flex flex-col gap-4" autocomplete="on">
     <label class="font-semibold">Username<input id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required class="mt-1 w-full border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-lg" style="min-height:56px" placeholder="joury"></label>
     <label class="font-semibold">Password<div class="relative mt-1"><input id="lp" name="password" type="password" autocomplete="current-password" required class="w-full border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 pr-14 text-lg" style="min-height:56px"><button type="button" data-act="peek" class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-2 text-xl" aria-label="Show password">👁️</button></div></label>

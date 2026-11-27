@@ -1,6 +1,6 @@
 {
-  "name": "Learning Studio",
-  "short_name": "Learning Studio",
+  "name": "StudyPal",
+  "short_name": "StudyPal",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
