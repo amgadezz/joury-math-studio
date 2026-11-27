@@ -17,6 +17,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script src="app-data.js"></script>
+<script src="app-data-phase2.js"></script>
 <script src="db.js"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; }
@@ -111,8 +112,8 @@ const strip = q => ({ id: q.id, chapter: q.chapter, lesson: q.lesson, type: q.ty
 function buildPractice(ch, lesson) {
   const list = [], cq = customFor(ch).filter(q => lesson == null || q.lesson === lesson);
   shuffle(cq).slice(0, 3).forEach(q => list.push(q));
-  const n = D.hasGenerator(ch) ? D.GEN[ch].length : 0;
-  for (let i = 0; list.length < 10 && n; i++) { const q = D.generate(ch, lesson ?? (i % n)); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); if (i > 60) break; }
+  const lessons = D.hasGenerator(ch) ? D.GEN[ch].map((f, i) => f ? i : -1).filter(i => i >= 0) : [], n = lessons.length;
+  for (let i = 0; list.length < 10 && n && (lesson == null || D.hasLesson(ch, lesson)); i++) { const q = D.generate(ch, lesson ?? lessons[i % n]); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); if (i > 60) break; }
   return shuffle(list);
 }
 function buildMock(n) {
@@ -177,7 +178,7 @@ function chapterView(id) {
   <div class="card p-5 mb-4"><div class="text-4xl">${c.icon}</div><div class="text-sm font-semibold text-indigo-600 mt-2">Chapter ${c.num}</div><h1 class="text-2xl font-extrabold">${esc(c.title)}</h1>
   <button data-practice="${id}" class="btn w-full mt-4 bg-indigo-600 text-white text-lg">▶ Practise all lessons</button></div>
   <h2 class="font-extrabold mb-2">Lessons</h2>
-  <div class="flex flex-col gap-2">${c.lessons.map((l, i) => { const ls = s.lessons[i], m = ls ? pct(ls.c, ls.a) : null, ok = i < n || customFor(id).some(q => q.lesson === i);
+  <div class="flex flex-col gap-2">${c.lessons.map((l, i) => { const ls = s.lessons[i], m = ls ? pct(ls.c, ls.a) : null, ok = D.hasLesson(id, i) || customFor(id).some(q => q.lesson === i);
     return `<button ${ok ? `data-practice="${id}" data-lesson="${i}"` : 'disabled'} class="card p-4 flex items-center gap-3 text-left ${ok ? '' : 'opacity-50'}" style="min-height:60px">
       <span class="w-9 h-9 rounded-full grid place-items-center font-bold ${m == null ? 'bg-slate-100 text-slate-500' : m >= 80 ? 'bg-emerald-100 text-emerald-700' : m >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}">${i + 1}</span>
       <span class="flex-1 font-semibold">${esc(l)}</span><span class="text-sm text-slate-500">${m == null ? (ok ? 'Start' : 'Soon') : m + '%'}</span></button>`; }).join('')}</div>`;

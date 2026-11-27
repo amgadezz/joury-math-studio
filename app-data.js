@@ -511,7 +511,9 @@
 
   function generate(chId, lessonIdx) {
     const g = GEN[chId]; if (!g) return null;
-    const li = lessonIdx == null ? ri(0, g.length - 1) : lessonIdx;
+    const avail = g.map((f, i) => (f ? i : -1)).filter((i) => i >= 0);
+    const li = lessonIdx == null ? pick(avail) : lessonIdx;
+    if (!g[li]) return null;
     for (let tries = 0; tries < 5; tries++) {
       try { const q = g[li](); q.chapter = chId; q.lesson = li; q.id = `${chId}-${li}-${Date.now().toString(36)}${ri(0, 999)}`; return q; } catch (e) { console.warn('gen fail', chId, li, e); }
     }
@@ -619,5 +621,6 @@
   };
   function renderVisualSVG(v) { try { return v && R[v.type] ? R[v.type](v) : ''; } catch (e) { console.warn('visual fail', e); return ''; } }
 
-  window.MathStudioData = { CHAPTERS, KEYWORDS, GEN, generate, normalizeAnswer, checkAnswer, renderVisualSVG, hasGenerator: (id) => !!GEN[id], fmt };
+  window.MathStudioData = { CHAPTERS, KEYWORDS, GEN, R, generate, normalizeAnswer, checkAnswer, renderVisualSVG, hasGenerator: (id) => !!GEN[id], hasLesson: (id, i) => !!(GEN[id] && GEN[id][i]), fmt,
+    _h: { ri, pick, shuffle, rd, fmt, uniq, opts, near, gcd, lcm, factors, isPrime, pv, svg, txt, esc, C, cap } };
 })();
