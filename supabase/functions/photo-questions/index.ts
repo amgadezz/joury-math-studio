@@ -129,45 +129,58 @@ function parseQuestions(text: string): Q[] {
   return [];
 }
 
-type Try = { ok: true; qs: Q[]; by: string } | { ok: false; status: number; error: string };
+type Kind = "questions" | "visual";
+type Try = { ok: true; data: any; by: string } | { ok: false; status: number; error: string };
+const VIS_PROPS = { visual: { type: "string" } };
+const schemaFor = (kind: Kind, gemini: boolean): any => {
+  if (kind === "questions") return gemini ? GEMINI_SCHEMA : OR_SCHEMA;
+  const s = { type: "object", properties: VIS_PROPS, required: ["visual"], ...(gemini ? {} : { additionalProperties: false }) };
+  return gemini ? up(s) : s;
+};
+// read the model's reply for the requested kind
+function readReply(kind: Kind, text: string): any {
+  if (kind === "questions") { const qs = parseQuestions(text); return qs.length ? qs : null; }
+  const t = text.replace(/```(?:json)?/gi, "").trim(), a = t.indexOf("{"), b = t.lastIndexOf("}");
+  try { const o = JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t); return o?.visual ?? (o?.type ? o : null); } catch { return null; }
+}
 
-async function tryGemini(key: string, model: string, prompt: string, b64: string): Promise<Try> {
+async function tryGemini(key: string, model: string, prompt: string, b64: string | null, kind: Kind): Promise<Try> {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: GEMINI_SCHEMA, temperature: 0.4 },
+      contents: [{ role: "user", parts: [{ text: prompt }, ...(b64 ? [{ inline_data: { mime_type: "image/jpeg", data: b64 } }] : [])] }],
+      generationConfig: { responseMimeType: "application/json", responseSchema: schemaFor(kind, true), temperature: 0.4 },
     }),
   });
   if (!r.ok) return { ok: false, status: r.status, error: (await r.text()).slice(0, 160) };
   const out = await r.json();
   const text = out?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-  const qs = parseQuestions(text);
-  return qs.length ? { ok: true, qs, by: `Gemini ${model}` } : { ok: false, status: 422, error: "unreadable answer" };
+  const data = readReply(kind, text);
+  return data ? { ok: true, data, by: `Gemini ${model}` } : { ok: false, status: 422, error: "unreadable answer" };
 }
 
-async function tryOpenRouter(key: string, model: string, prompt: string, b64: string, strict: boolean): Promise<Try> {
+async function tryOpenRouter(key: string, model: string, prompt: string, b64: string | null, strict: boolean, kind: Kind): Promise<Try> {
   const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "HTTP-Referer": "https://amgadezz.github.io/joury-math-studio/", "X-Title": "Math Studio" },
     body: JSON.stringify({
       model, temperature: 0.4,
       messages: [{ role: "user", content: [
-        { type: "text", text: prompt + '\nReply with ONLY a JSON object: {"questions":[{"chapter":"","lesson":0,"type":"input","prompt":"","answer":"","options":[],"steps":["","",""],"visual":""}]}' },
-        { type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}` } },
+        { type: "text", text: prompt + (kind === "visual" ? '\nReply with ONLY a JSON object: {"visual":"<the diagram JSON as a string>"}' : '\nReply with ONLY a JSON object: {"questions":[{"chapter":"","lesson":0,"type":"input","prompt":"","answer":"","options":[],"steps":["","",""],"visual":""}]}') },
+        ...(b64 ? [{ type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}` } }] : []),
       ] }],
-      ...(strict ? { response_format: { type: "json_schema", json_schema: { name: "questions", strict: true, schema: OR_SCHEMA } } } : {}),
+      ...(strict ? { response_format: { type: "json_schema", json_schema: { name: kind, strict: true, schema: schemaFor(kind, false) } } } : {}),
     }),
   });
   if (!r.ok) return { ok: false, status: r.status, error: (await r.text()).slice(0, 160) };
   const out = await r.json();
   if (out?.error) return { ok: false, status: Number(out.error.code) || 502, error: String(out.error.message || "error").slice(0, 160) };
-  const qs = parseQuestions(String(out?.choices?.[0]?.message?.content ?? ""));
-  return qs.length ? { ok: true, qs, by: `OpenRouter ${out?.model || model}` } : { ok: false, status: 422, error: "unreadable answer" };
+  const data = readReply(kind, String(out?.choices?.[0]?.message?.content ?? ""));
+  return data ? { ok: true, data, by: `OpenRouter ${out?.model || model}` } : { ok: false, status: 422, error: "unreadable answer" };
 }
 
 // Try every service → key → model until one works. Busy/limited ones are skipped automatically.
-async function generate(prompt: string, b64: string): Promise<{ qs: Q[]; by: string; tried: string[] } | { error: string; status: number; tried: string[] }> {
+async function generate(prompt: string, b64: string | null, kind: Kind = "questions", accept: (d: any) => boolean = () => true): Promise<{ data: any; by: string; tried: string[] } | { error: string; status: number; tried: string[] }> {
   const gKeys = list(Deno.env.get("GEMINI_API_KEY"), ""), oKeys = list(Deno.env.get("OPENROUTER_API_KEY"), "");
   const gModels = list(Deno.env.get("GEMINI_MODELS") ?? Deno.env.get("GEMINI_MODEL"), "gemini-flash-latest,gemini-flash-lite-latest,gemini-2.5-flash,gemini-2.5-flash-lite");
   const oModels = list(Deno.env.get("OPENROUTER_MODELS"), "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free,openrouter/free");
@@ -184,10 +197,11 @@ async function generate(prompt: string, b64: string): Promise<{ qs: Q[]; by: str
         if (Date.now() - started > 120_000) return { error: "AI services are slow right now: try again in a few minutes", status: 504, tried };
         for (let attempt = 0; attempt < 2; attempt++) {
           let r: Try;
-          try { r = svc === "gemini" ? await tryGemini(keys[k], model, prompt, b64) : await tryOpenRouter(keys[k], model, prompt, b64, attempt === 0); }
+          try { r = svc === "gemini" ? await tryGemini(keys[k], model, prompt, b64, kind) : await tryOpenRouter(keys[k], model, prompt, b64, attempt === 0, kind); }
           catch (e) { r = { ok: false, status: 0, error: String(e).slice(0, 120) }; }
           tried.push(`${svc}#${k + 1} ${model}: ${r.ok ? "ok" : r.status}`);
-          if (r.ok) return { qs: r.qs, by: r.by, tried };
+          if (r.ok && accept(r.data)) return { data: r.data, by: r.by, tried };
+          if (r.ok) { tried.push("(answer failed the checks)"); break; }
           last = `${svc} ${model} ${r.status}: ${r.error}`;
           if (r.status === 401 || r.status === 403) { badKey++; keyDead = true; break; }   // bad key → next key
           if (r.status === 429) { limited++; if (svc === "gemini") keyDead = /quota|per day|PerDay/i.test(r.error); break; } // limit → next model (or next key if daily quota)
@@ -220,6 +234,28 @@ Deno.serve(async (req) => {
 
   let body: { photo_id?: number; chapters?: Chapter[] };
   try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
+  // ----- mode "visual": add or replace the diagram of ONE question (text only, no photo) -----
+  if ((body as any).mode === "visual") {
+    const qid = Number((body as any).question_id), avoid = String((body as any).avoid ?? "").slice(0, 20);
+    const { data: q } = await sb.from("custom_questions").select("*").eq("id", qid).maybeSingle();
+    if (!q) return json({ error: "Question not found" }, 404);
+    // use the parent's unsaved edits from the review card, if sent
+    const B: any = body, txt = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
+    q.prompt = txt(B.prompt, 400) ?? q.prompt; q.answer = txt(B.answer, 60) ?? q.answer;
+    if (Array.isArray(B.steps) && B.steps.length) q.steps = B.steps.slice(0, 4).map((x: unknown) => String(x).slice(0, 200));
+    const vprompt = `You are a Cambridge Primary Mathematics Year 6 teacher. Design ONE simple diagram that helps an 11-year-old understand this question.
+Question: ${q.prompt}
+${q.type === "mcq" && q.options?.length ? `Choices: ${q.options.join(" | ")}\n` : ""}Correct answer: ${q.answer}
+Solution steps: ${(q.steps || []).join(" / ")}
+${avoid ? `Use a different diagram type than "${avoid}" if another one fits.\n` : ""}${VISUAL_GUIDE.replace('- visual: a JSON string for ONE helpful diagram (or "" if none helps).', 'Put the diagram JSON (as a string) in the field "visual".')}`;
+    const g = await generate(vprompt, null, "visual", (d) => cleanVisual(d) != null);
+    if ("error" in g) return json({ error: g.error, tried: g.tried }, g.status);
+    const visual = cleanVisual(g.data);
+    const saved = await sb.from("custom_questions").update({ visual }).eq("id", qid);
+    if (saved.error) return json({ error: "Could not save the diagram: " + saved.error.message }, 500);
+    return json({ ok: true, visual, by: g.by });
+  }
+
   const chapters = (body.chapters ?? []).filter((c) => c && typeof c.id === "string" && Array.isArray(c.lessons)).slice(0, 40);
   if (!body.photo_id || !chapters.length) return json({ error: "photo_id and chapters are required" }, 400);
 
@@ -248,13 +284,14 @@ Rules for each question:
 ${VISUAL_GUIDE}
 Chapters:\n${chList}`;
 
-  const g = await generate(prompt, b64);
+  const g = await generate(prompt, b64, "questions");
   if ("error" in g) return fail(g.error, g.status, g.tried);
+  const qsOut: Q[] = g.data;
 
   // validate + clean before anything is saved
   const ids = new Map(chapters.map((c) => [c.id, c]));
   const clean = (s: unknown, n: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-  const rows = g.qs.slice(0, 6).map((q) => {
+  const rows = qsOut.slice(0, 6).map((q) => {
     const c = ids.get(q.chapter) ?? fixed ?? ids.get(photo.chapter) ?? null;
     if (!c) return null;
     const lesson = Number.isInteger(q.lesson) && q.lesson >= 0 && q.lesson < c.lessons.length ? q.lesson : (photo.lesson ?? 0);

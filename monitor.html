@@ -273,6 +273,26 @@ async function aiGenerate(id) {
   if (msg) { const p = probs.find(q => q.id === id); if (p && p.ai_status !== 'error') { p.ai_status = 'error'; p.ai_error = msg; drawProbs(); } toast('⚠️ ' + msg); }
   else toast(`🤖 ${data.count} questions ready for your review (made by ${data.by || 'AI'})`);
 }
+// diagram area of a review card (preview + keep tick-box + AI button)
+function visBlock(q) {
+  const svg = q.visual ? D.renderVisualSVG(q.visual) : '';
+  return svg
+    ? `<div class="rounded-xl border border-slate-200 bg-slate-50 p-2"><div class="flex flex-wrap items-center gap-2 mb-1"><label class="flex items-center gap-2 text-xs font-semibold flex-1"><input type="checkbox" name="keepVisual" checked class="w-4 h-4"> 🖼️ Show this diagram to Joury (check it matches the question)</label><button type="button" data-mkvis="${q.id}" class="text-xs font-bold text-indigo-600 px-2 py-1 rounded-lg hover:bg-indigo-50">🔄 Try another diagram</button></div><div class="bg-white rounded-lg p-1">${svg}</div></div>`
+    : `<div class="flex items-center gap-2 rounded-xl border border-dashed border-slate-300 p-2"><span class="text-xs text-slate-500 flex-1">No diagram yet</span><button type="button" data-mkvis="${q.id}" class="btn bg-indigo-50 text-indigo-700 text-xs py-2">🖼️ Make a diagram with AI</button></div>`;
+}
+function wireVis(root) {
+  root.querySelectorAll('[data-mkvis]').forEach(b => b.onclick = async () => {
+    const id = +b.dataset.mkvis, q = customQs.find(z => z.id === id); if (!q) return;
+    b.disabled = true; b.textContent = '⏳ Drawing…';
+    const form = b.closest('form'), cur = form ? { prompt: form.querySelector('[name=prompt]')?.value, answer: form.querySelector('[name=answer]')?.value, steps: (form.querySelector('[name=steps]')?.value || '').split('\n').map(x => x.trim()).filter(Boolean) } : {};
+    const { data, error } = await sb.functions.invoke('photo-questions', { body: { mode: 'visual', question_id: id, avoid: q.visual?.type || '', ...cur } });
+    let msg = data?.error || ''; if (error) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
+    if (msg) { b.disabled = false; b.textContent = q.visual ? '🔄 Try another diagram' : '🖼️ Make a diagram with AI'; return toast('⚠️ ' + msg); }
+    q.visual = data.visual; const host = root.querySelector(`[data-vishost="${id}"]`) || document.querySelector(`[data-vishost="${id}"]`);
+    if (host) { host.innerHTML = visBlock(q); wireVis(host); }
+    toast(`🖼️ Diagram ready (by ${data.by || 'AI'}): check it, then approve`);
+  });
+}
 function drawReview() {
   const box = probsEl?.querySelector('#reviewBox'); if (!box) return;
   const list = customQs.filter(q => q.status === 'review');
@@ -286,8 +306,9 @@ function drawReview() {
         <div class="grid sm:grid-cols-2 gap-2"><label class="text-xs font-semibold">Correct answer<input name="answer" class="inp text-sm mt-0.5" required value="${esc(q.answer)}"></label>
         <label class="text-xs font-semibold">${q.type === 'mcq' ? 'Choices (comma-separated, include the answer)' : 'Type'}${q.type === 'mcq' ? `<input name="options" class="inp text-sm mt-0.5" value="${esc((q.options || []).join(', '))}">` : '<div class="inp text-sm mt-0.5 bg-slate-50">Typed answer</div>'}</label></div>
         <label class="text-xs font-semibold">Steps (one per line; the first is the hint)<textarea name="steps" rows="3" class="inp text-sm mt-0.5">${esc((q.steps || []).join('\n'))}</textarea></label>
-        ${q.visual && D.renderVisualSVG(q.visual) ? `<div class="rounded-xl border border-slate-200 bg-slate-50 p-2"><label class="flex items-center gap-2 text-xs font-semibold mb-1"><input type="checkbox" name="keepVisual" checked class="w-4 h-4"> 🖼️ Show this diagram to Joury (check it matches the question)</label><div class="bg-white rounded-lg p-1">${D.renderVisualSVG(q.visual)}</div></div>` : '<div class="text-[11px] text-slate-400">No diagram for this one</div>'}
+        <div data-vishost="${q.id}">${visBlock(q)}</div>
         <div class="flex gap-2"><button class="btn bg-emerald-600 text-white text-sm flex-1">✓ Approve</button><button type="button" data-rvno class="btn bg-white border border-rose-200 text-rose-600 text-sm">✗ Reject</button></div></form>`; }).join('')}</div></div>`;
+  wireVis(box);
   box.querySelectorAll('[data-rvch]').forEach(sel => sel.onchange = () => { const l = sel.form.querySelector('[name=lesson]'); l.innerHTML = ch(sel.value).lessons.map((x, i) => `<option value="${i}">L${i + 1} ${esc(x)}</option>`).join(''); });
   box.querySelectorAll('form[data-rv]').forEach(form => {
     const id = +form.dataset.rv, q = customQs.find(z => z.id === id);
