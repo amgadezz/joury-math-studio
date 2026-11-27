@@ -27,8 +27,94 @@ const PROPS = {
   chapter: { type: "string" }, lesson: { type: "integer" }, type: { type: "string", enum: ["input", "mcq"] },
   prompt: { type: "string" }, answer: { type: "string" }, options: { type: "array", items: { type: "string" } },
   steps: { type: "array", items: { type: "string" } },
+  visual: { type: "string" },   // JSON text describing ONE diagram from the app's templates (validated below), or ""
 };
-const REQ = ["chapter", "lesson", "type", "prompt", "answer", "options", "steps"];
+const REQ = ["chapter", "lesson", "type", "prompt", "answer", "options", "steps", "visual"];
+
+// ---------- diagrams: the AI picks one of the app's own templates; we validate every field ----------
+const VISUAL_GUIDE = `- visual: a JSON string for ONE helpful diagram (or "" if none helps). Use exactly one of these formats:
+  {"type":"numberline","min":0,"max":20,"step":2,"points":[{"v":6,"label":"6"}],"jumps":[{"from":0,"to":6,"label":"+6"}]}
+  {"type":"placevalue","numbers":["4.75","47.5"],"badge":"× 10: digits move 1 place left"}
+  {"type":"areagrid","colHeads":["30","4"],"rowHeads":["20","5"],"cells":[["600","80"],["150","20"]],"summary":"34 × 25 = 850"}
+  {"type":"venn","leftLabel":"Factors of 12","rightLabel":"Factors of 18","left":["4","12"],"both":["1","2","3","6"],"right":["9","18"]}
+  {"type":"function","input":"n = 4","rule":"× 3 + 2","output":"14","summary":"3 × 4 + 2 = 14"}
+  {"type":"polygon","sides":6,"label":"hexagon: 6 sides"}
+  {"type":"quadrilateral","shape":"rhombus","props":["4 equal sides","opposite angles equal"]}   (shape: square|rectangle|rhombus|parallelogram|trapezium|kite)
+  {"type":"circle","r":5,"show":"radius"}   (show: radius|diameter|chord|circumference|centre)
+  {"type":"averages","values":[3,5,5,8,9],"mode":"median","result":5}   (mode: mean|median|mode|range)
+  {"type":"fraction","bars":[{"n":3,"d":4,"label":"3/4"},{"n":6,"d":8,"label":"6/8"}]}
+  {"type":"angle","deg":135,"label":"obtuse angle"}  or  {"type":"angle","total":180,"parts":[{"deg":70,"label":"70°"},{"deg":110,"label":"?"}]}
+  {"type":"grid","size":10,"points":[{"x":3,"y":5,"label":"A"}]}
+  {"type":"compass","from":"N","to":"E","label":"90° clockwise"}
+  The diagram must match the question's numbers exactly and must NOT reveal the final answer (use "?" for it).`;
+
+const num = (v: unknown, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n * 1e6) / 1e6 : null; };
+const str = (v: unknown, n = 40) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+const strs = (a: unknown, max: number, n = 24) => (Array.isArray(a) ? a : []).slice(0, max).map((x) => str(x, n));
+const PV_INT = ["O", "T", "H", "Th", "TTh", "HTh", "M", "TM", "HM", "B", "TB", "HB"], PV_DEC = ["t", "h", "th"];
+
+function cleanVisual(raw: unknown): Record<string, unknown> | null {
+  let v: any = raw;
+  if (typeof raw === "string") { if (!raw.trim()) return null; try { v = JSON.parse(raw); } catch { return null; } }
+  if (!v || typeof v !== "object") return null;
+  switch (v.type) {
+    case "numberline": {
+      const min = num(v.min, -1e6, 1e6), max = num(v.max, -1e6, 1e6); if (min == null || max == null || max <= min) return null;
+      let step = num(v.step, 1e-4, 1e6) ?? (max - min) / 10; if ((max - min) / step > 40) step = (max - min) / 10;
+      const inR = (x: number | null) => x != null && x >= min && x <= max;
+      const points = (Array.isArray(v.points) ? v.points : []).slice(0, 6).map((p: any) => ({ v: num(p?.v, -1e6, 1e6), label: str(p?.label, 16) })).filter((p: any) => inR(p.v));
+      const jumps = (Array.isArray(v.jumps) ? v.jumps : []).slice(0, 12).map((j: any) => ({ from: num(j?.from, -1e6, 1e6), to: num(j?.to, -1e6, 1e6), label: str(j?.label, 10) })).filter((j: any) => inR(j.from) && inR(j.to));
+      const out: any = { type: "numberline", min, max, step, points }; if (jumps.length) out.jumps = jumps;
+      const mid = num(v.mid, min, max); if (mid != null) out.mid = mid; return out;
+    }
+    case "placevalue": {   // AI gives numbers; we build the table columns exactly like the app does
+      const nums = strs(v.numbers, 3, 16).filter((s) => /^-?\d{1,12}(\.\d{1,3})?$/.test(s.replace(/,/g, ""))).map((s) => s.replace(/,|-/g, ""));
+      if (!nums.length) return null;
+      let ints = 1, decs = 0; nums.forEach((s) => { const [i, d = ""] = s.split("."); ints = Math.max(ints, i.length); decs = Math.max(decs, d.length); });
+      const cols = PV_INT.slice(0, ints).reverse().concat(decs ? ["•"] : [], PV_DEC.slice(0, decs));
+      const rows = nums.map((s) => { const [i, d = ""] = s.split("."); const r = Array(ints - i.length).fill("").concat(i.split("")); if (decs) r.push("•"); return r.concat(d.padEnd(decs, " ").split("").map((c) => c.trim())); });
+      return { type: "placevalue", cols, rows, badge: str(v.badge, 40) || undefined };
+    }
+    case "areagrid": {
+      const colHeads = strs(v.colHeads, 4, 14), rowHeads = strs(v.rowHeads, 4, 14); if (!colHeads.length || !rowHeads.length) return null;
+      const cells = rowHeads.map((_, r) => colHeads.map((_, c) => str(v.cells?.[r]?.[c], 14)));
+      return { type: "areagrid", colHeads, rowHeads, cells, summary: str(v.summary, 44) };
+    }
+    case "venn": return { type: "venn", leftLabel: str(v.leftLabel, 22), rightLabel: str(v.rightLabel, 22), left: strs(v.left, 8, 8), both: strs(v.both, 8, 8), right: strs(v.right, 8, 8) };
+    case "function": { const o = { type: "function", input: str(v.input, 18), rule: str(v.rule, 22), output: str(v.output, 18), summary: str(v.summary, 44) }; return o.input || o.rule ? o : null; }
+    case "polygon": { const s = num(v.sides, 3, 10); return s ? { type: "polygon", sides: Math.round(s), label: str(v.label, 30) } : null; }
+    case "quadrilateral": {
+      const shapes = ["square", "rectangle", "rhombus", "parallelogram", "trapezium", "kite"]; if (!shapes.includes(v.shape)) return null;
+      const out: any = { type: "quadrilateral", shape: v.shape, props: strs(v.props, 5, 34) };
+      if (Array.isArray(v.angles) && v.angles.length === 4) out.angles = v.angles.map((a: unknown) => (a === "?" ? "?" : num(a, 1, 359) ?? "?")); return out;
+    }
+    case "circle": { const show = ["radius", "diameter", "chord", "circumference", "centre"].includes(v.show) ? v.show : "radius"; return { type: "circle", r: num(v.r, 0, 1000) ?? "", show }; }
+    case "averages": {
+      const values = (Array.isArray(v.values) ? v.values : []).slice(0, 10).map((x: unknown) => num(x, 0, 1e5)).filter((x: number | null) => x != null);
+      if (values.length < 2) return null; const mode = ["mean", "median", "mode", "range"].includes(v.mode) ? v.mode : "mean";
+      return { type: "averages", values, mode, result: num(v.result, -1e5, 1e5) ?? 0 };
+    }
+    case "fraction": {
+      const bars = (Array.isArray(v.bars) ? v.bars : []).slice(0, 4).map((b: any) => { const d = num(b?.d, 1, 24), n = num(b?.n, 0, 24); return d && n != null && n <= d ? { n: Math.round(n), d: Math.round(d), label: str(b?.label, 10) || `${n}/${d}` } : null; }).filter(Boolean);
+      return bars.length ? { type: "fraction", bars } : null;
+    }
+    case "angle": {
+      if (Array.isArray(v.parts)) {
+        const total = Number(v.total) === 360 ? 360 : 180;
+        const parts = v.parts.slice(0, 4).map((p: any) => ({ deg: num(p?.deg, 1, 359), label: str(p?.label, 10) })).filter((p: any) => p.deg != null);
+        const sum = parts.reduce((s: number, p: any) => s + p.deg, 0); return parts.length >= 2 && Math.abs(sum - total) < 0.5 ? { type: "angle", total, parts } : null;
+      }
+      const deg = num(v.deg, 1, 359); return deg ? { type: "angle", deg: Math.round(deg), label: str(v.label, 30) } : null;
+    }
+    case "grid": {
+      const size = Math.round(num(v.size, 5, 12) ?? 10);
+      const points = (Array.isArray(v.points) ? v.points : []).slice(0, 6).map((p: any) => ({ x: num(p?.x, 0, size), y: num(p?.y, 0, size), label: str(p?.label, 4) })).filter((p: any) => p.x != null && p.y != null);
+      return points.length ? { type: "grid", size, points } : null;
+    }
+    case "compass": { const D = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]; return D.includes(v.from) && D.includes(v.to) ? { type: "compass", from: v.from, to: v.to, label: str(v.label, 30) } : null; }
+    default: return null;
+  }
+}
 // Gemini's schema dialect (upper-case types)
 const up = (o: any): any => Array.isArray(o) ? o.map(up) : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === "type" && typeof v === "string" ? v.toUpperCase() : up(v)])) : o;
 const GEMINI_SCHEMA = up({ type: "object", properties: { questions: { type: "array", items: { type: "object", properties: PROPS, required: REQ } } }, required: ["questions"] });
@@ -67,7 +153,7 @@ async function tryOpenRouter(key: string, model: string, prompt: string, b64: st
     body: JSON.stringify({
       model, temperature: 0.4,
       messages: [{ role: "user", content: [
-        { type: "text", text: prompt + '\nReply with ONLY a JSON object: {"questions":[{"chapter":"","lesson":0,"type":"input","prompt":"","answer":"","options":[],"steps":["","",""]}]}' },
+        { type: "text", text: prompt + '\nReply with ONLY a JSON object: {"questions":[{"chapter":"","lesson":0,"type":"input","prompt":"","answer":"","options":[],"steps":["","",""],"visual":""}]}' },
         { type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}` } },
       ] }],
       ...(strict ? { response_format: { type: "json_schema", json_schema: { name: "questions", strict: true, schema: OR_SCHEMA } } } : {}),
@@ -159,6 +245,7 @@ Rules for each question:
 - answer: exact and short (a number like 48 or 0.75, a fraction like 3/4, or a word); no units unless needed.
 - steps: exactly 3 short coaching steps that lead to the answer; the first step must be a hint that does not give the answer away.
 - Double-check every answer by calculation.
+${VISUAL_GUIDE}
 Chapters:\n${chList}`;
 
   const g = await generate(prompt, b64);
@@ -181,7 +268,7 @@ Chapters:\n${chList}`;
       options = o.slice(0, 4);
       if (options.length < 2) { type = "input"; options = null; }
     }
-    return { chapter: c.id, lesson, type, prompt: promptText, answer, options, steps, visual: null, source: "photo-ai", status: "review", active: true, photo_id: photo.id, created_by: `${g.by} (from photo)`.slice(0, 80) };
+    return { chapter: c.id, lesson, type, prompt: promptText, answer, options, steps, visual: cleanVisual((q as any).visual), source: "photo-ai", status: "review", active: true, photo_id: photo.id, created_by: `${g.by} (from photo)`.slice(0, 80) };
   }).filter(Boolean);
 
   if (!rows.length) return fail(`${g.by} could not make questions from this photo`, 502, g.tried);

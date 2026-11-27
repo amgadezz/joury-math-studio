@@ -286,6 +286,7 @@ function drawReview() {
         <div class="grid sm:grid-cols-2 gap-2"><label class="text-xs font-semibold">Correct answer<input name="answer" class="inp text-sm mt-0.5" required value="${esc(q.answer)}"></label>
         <label class="text-xs font-semibold">${q.type === 'mcq' ? 'Choices (comma-separated, include the answer)' : 'Type'}${q.type === 'mcq' ? `<input name="options" class="inp text-sm mt-0.5" value="${esc((q.options || []).join(', '))}">` : '<div class="inp text-sm mt-0.5 bg-slate-50">Typed answer</div>'}</label></div>
         <label class="text-xs font-semibold">Steps (one per line; the first is the hint)<textarea name="steps" rows="3" class="inp text-sm mt-0.5">${esc((q.steps || []).join('\n'))}</textarea></label>
+        ${q.visual && D.renderVisualSVG(q.visual) ? `<div class="rounded-xl border border-slate-200 bg-slate-50 p-2"><label class="flex items-center gap-2 text-xs font-semibold mb-1"><input type="checkbox" name="keepVisual" checked class="w-4 h-4"> 🖼️ Show this diagram to Joury (check it matches the question)</label><div class="bg-white rounded-lg p-1">${D.renderVisualSVG(q.visual)}</div></div>` : '<div class="text-[11px] text-slate-400">No diagram for this one</div>'}
         <div class="flex gap-2"><button class="btn bg-emerald-600 text-white text-sm flex-1">✓ Approve</button><button type="button" data-rvno class="btn bg-white border border-rose-200 text-rose-600 text-sm">✗ Reject</button></div></form>`; }).join('')}</div></div>`;
   box.querySelectorAll('[data-rvch]').forEach(sel => sel.onchange = () => { const l = sel.form.querySelector('[name=lesson]'); l.innerHTML = ch(sel.value).lessons.map((x, i) => `<option value="${i}">L${i + 1} ${esc(x)}</option>`).join(''); });
   box.querySelectorAll('form[data-rv]').forEach(form => {
@@ -294,7 +295,7 @@ function drawReview() {
       e.preventDefault(); const f = new FormData(form), answer = String(f.get('answer')).trim();
       let options = null; if (q.type === 'mcq') { options = [...new Set(String(f.get('options') || '').split(',').map(s => s.trim()).filter(Boolean))]; if (!options.includes(answer)) return alert('The choices must include the correct answer.'); if (options.length < 2) return alert('Add at least 2 choices.'); }
       const steps = String(f.get('steps') || '').split('\n').map(s => s.trim()).filter(Boolean);
-      const { error } = await sb.from('custom_questions').update({ chapter: f.get('chapter'), lesson: +f.get('lesson'), prompt: String(f.get('prompt')).trim(), answer, options, steps, status: 'approved', active: true }).eq('id', id);
+      const { error } = await sb.from('custom_questions').update({ chapter: f.get('chapter'), lesson: +f.get('lesson'), prompt: String(f.get('prompt')).trim(), answer, options, steps, visual: f.get('keepVisual') ? q.visual : null, status: 'approved', active: true }).eq('id', id);
       if (error) return alert(error.message); toast('✓ Approved: Joury will get it next time she opens the app'); await loadAll(); drawProbs(); renderDash();
     };
     form.querySelector('[data-rvno]').onclick = async () => { const { error } = await sb.from('custom_questions').update({ status: 'rejected', active: false }).eq('id', id); if (error) return alert(error.message); toast('Rejected'); await loadAll(); drawProbs(); renderDash(); };
