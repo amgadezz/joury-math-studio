@@ -196,6 +196,20 @@ function rewardTeaser() {
 
 const STATUS = { pending: ['Waiting for a goal ⏳', 'bg-amber-100 text-amber-700'], wished: ['Saving up', 'bg-slate-100 text-slate-600'], claimed: ['Waiting for parent ⏳', 'bg-amber-100 text-amber-700'], approved: ['Approved! 🎉', 'bg-emerald-100 text-emerald-700'], delivered: ['Received 🎁', 'bg-indigo-100 text-indigo-700'], rejected: ['Not this time', 'bg-rose-100 text-rose-700'] };
 const inputCls = 'mt-1 w-full border-2 border-slate-200 rounded-xl px-3 text-base font-medium';
+let editWish = null; // id of the wish being edited
+const EDITABLE = ['pending', 'wished'];
+function wishRow(w, can) {
+  if (editWish === w.id) return `<form data-editform="${w.id}" class="mt-3 p-3 rounded-xl bg-indigo-50 flex flex-col gap-2 pop">
+    <label class="text-xs font-semibold">Name<input name="title" required maxlength="80" value="${esc(w.title)}" class="${inputCls}" style="min-height:48px"></label>
+    <label class="text-xs font-semibold">Link (optional)<input name="url" type="url" inputmode="url" value="${esc(w.url || '')}" class="${inputCls}" style="min-height:48px" placeholder="https://..."></label>
+    <label class="text-xs font-semibold">Price in EGP<input name="price" required inputmode="decimal" value="${Number(w.price_egp)}" class="${inputCls}" style="min-height:48px"></label>
+    ${w.status === 'wished' ? '<div class="text-xs text-amber-700 font-semibold">⚠️ If you change the price, your parent will need to set the goal again.</div>' : ''}
+    <div class="text-sm font-semibold text-rose-600" data-editerr></div>
+    <div class="flex gap-2"><button class="btn flex-1 bg-indigo-600 text-white">Save ✓</button><button type="button" data-canceledit="1" class="btn px-4 bg-white border-2 border-slate-200">Cancel</button></div></form>`;
+  return `<div class="flex items-center gap-1 mt-3 p-3 rounded-xl bg-slate-50"><div class="flex-1 min-w-0"><div class="font-bold truncate">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</div><div class="text-xs text-slate-500 mt-1">${Number(w.price_egp)} EGP · <span class="px-2 py-0.5 rounded-full ${STATUS[w.status][1]}">${STATUS[w.status][0]}</span>${w.parent_note ? ' · ' + esc(w.parent_note) : ''}</div></div>
+    ${w.status === 'wished' && can ? `<button data-claim="${w.id}" class="btn px-3 bg-emerald-500 text-white text-sm">Claim 🎁</button>` : ''}
+    ${EDITABLE.includes(w.status) ? `<button data-editwish="${w.id}" class="px-3 py-3 text-lg" aria-label="Edit">✏️</button><button data-unwish="${w.id}" class="px-2 py-3 text-slate-400" aria-label="Remove">✕</button>` : ''}</div>`;
+}
 function rewardsView() {
   const back = `<div class="py-4 flex items-center justify-between"><button data-go="home" class="btn px-4 bg-white card">← Back</button>${syncPill()}</div>`;
   if (!DB.configured) return back + `<div class="card p-6 text-center text-slate-500">The wishlist needs the cloud connection.</div>`;
@@ -207,11 +221,10 @@ function rewardsView() {
   ${ms.length ? ms.map(m => { const ws = RW.wishes.filter(w => w.milestone_id === m.id), p = Math.min(100, Math.round(100 * P.balance / m.points)), can = P.balance >= m.points;
     return `<section class="card p-4 mb-3 ${can ? 'ring-2 ring-emerald-400' : ''}"><div class="flex items-center justify-between"><div><div class="font-extrabold text-lg">${esc(m.title)}</div><div class="text-sm text-slate-500">${m.points} points · gift up to <b>${m.max_egp} EGP</b></div></div><span class="text-2xl">${can ? '✨' : '🔒'}</span></div>
       <div class="h-3 bg-slate-100 rounded-full overflow-hidden mt-3"><div class="h-full ${can ? 'bg-emerald-500' : 'bg-gradient-to-r from-pink-400 to-amber-400'}" style="width:${p}%"></div></div><div class="text-xs text-slate-500 mt-1">${can ? 'You have enough points! 🎉' : `${m.points - P.balance} more points`}</div>
-      ${ws.map(w => `<div class="flex items-center gap-2 mt-3 p-3 rounded-xl bg-slate-50"><div class="flex-1 min-w-0"><div class="font-bold truncate">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</div><div class="text-xs text-slate-500 mt-1">${Number(w.price_egp)} EGP · <span class="px-2 py-0.5 rounded-full ${STATUS[w.status][1]}">${STATUS[w.status][0]}</span>${w.parent_note ? ' · ' + esc(w.parent_note) : ''}</div></div>
-        ${w.status === 'wished' ? `${can ? `<button data-claim="${w.id}" class="btn px-3 bg-emerald-500 text-white text-sm">Claim 🎁</button>` : ''}<button data-unwish="${w.id}" class="px-3 py-3 text-slate-400" aria-label="Remove">✕</button>` : ''}</div>`).join('')}</section>`; }).join('') : ''}
+      ${ws.map(w => wishRow(w, can)).join('')}</section>`; }).join('') : ''}
   ${(() => { const pend = RW.wishes.filter(w => !w.milestone_id && w.status !== 'rejected'), rej = RW.wishes.filter(w => !w.milestone_id && w.status === 'rejected');
     return pend.length || rej.length ? `<section class="card p-4 mb-3 border-2 border-amber-200"><div class="font-extrabold text-lg">⏳ Waiting for a goal</div><div class="text-sm text-slate-500">Your parent will choose how many points each wish needs.</div>
-      ${pend.concat(rej).map(w => `<div class="flex items-center gap-2 mt-3 p-3 rounded-xl bg-slate-50"><div class="flex-1 min-w-0"><div class="font-bold truncate">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</div><div class="text-xs text-slate-500 mt-1">${Number(w.price_egp)} EGP · <span class="px-2 py-0.5 rounded-full ${STATUS[w.status][1]}">${STATUS[w.status][0]}</span>${w.parent_note ? ' · ' + esc(w.parent_note) : ''}</div></div>${w.status === 'pending' ? `<button data-unwish="${w.id}" class="px-3 py-3 text-slate-400" aria-label="Remove">✕</button>` : ''}</div>`).join('')}</section>` : ''; })()}
+      ${pend.concat(rej).map(w => wishRow(w, false)).join('')}</section>` : ''; })()}
   ${`<section class="card p-5 mt-4"><h2 class="font-extrabold text-lg mb-3">✨ Add a wish</h2><form id="wishForm" class="flex flex-col gap-3">
     <label class="text-sm font-semibold">What do you want?<input name="title" required maxlength="80" class="${inputCls}" style="min-height:52px" placeholder="e.g. Sketchbook"></label>
     <label class="text-sm font-semibold">Link (optional)<input name="url" type="url" inputmode="url" class="${inputCls}" style="min-height:52px" placeholder="https://..."></label>
@@ -342,6 +355,8 @@ document.addEventListener('click', e => {
   else if (d.practice) startQuiz('practice', buildPractice(d.practice, d.lesson != null ? +d.lesson : null), chapter(d.practice).title);
   else if (d.mock) startQuiz('mock', buildMock(+d.mock), 'Mock Exam');
   else if (d.claim) { if (confirm('Claim this reward? Your parent will be told.')) DB.setWishStatus(+d.claim, 'claimed').then(e => { if (e) toast('Could not claim — try again'); else { toast('Claimed! 🎉 Waiting for your parent'); celebrate(true); } loadRewards(); }); }
+  else if (d.editwish) { editWish = +d.editwish; render(); }
+  else if (d.canceledit) { editWish = null; render(); }
   else if (d.unwish) { if (confirm('Remove this wish?')) DB.removeWish(+d.unwish).then(loadRewards); }
   else if (d.avatar) { S.avatar = d.avatar; persist(); render(); }
   else if (d.opt != null && quiz) { quiz.picked = d.opt; submit(d.opt); }
@@ -353,12 +368,25 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('submit', e => {
   if (e.target.id === 'wishForm') { e.preventDefault(); return submitWish(e.target); }
+  if (e.target.dataset.editform) { e.preventDefault(); return saveWishEdit(e.target); }
   if (e.target.id !== 'ansForm') return; e.preventDefault();
   const v = $('#ans').value.trim(); if (!v) return;
   if (quiz.phase === 'hint') quiz.phase = 'ask';
   submit(v);
 });
 
+async function saveWishEdit(form) {
+  const id = +form.dataset.editform, w = RW.wishes.find(x => x.id === id), f = new FormData(form), err = form.querySelector('[data-editerr]');
+  const price = parseFloat(String(f.get('price')).replace(/[^\d.]/g, '')), url = String(f.get('url') || '').trim(), title = String(f.get('title')).trim();
+  if (!title) return (err.textContent = 'Write what you want 🙂');
+  if (!(price > 0)) return (err.textContent = 'Write the price in EGP');
+  if (url && !/^https?:\/\//i.test(url)) return (err.textContent = 'The link must start with https://');
+  const priceChanged = price !== Number(w.price_egp);
+  if (priceChanged && w.status === 'wished' && !confirm('Changing the price sends this wish back to your parent to set the goal again. OK?')) return;
+  const e = await DB.updateWish(id, { title, url: url || null, price_egp: price });
+  if (e) return (err.textContent = 'Could not save — check your internet');
+  editWish = null; toast(priceChanged && w.status === 'wished' ? 'Saved! Waiting for your parent to set the goal ⏳' : 'Saved ✓'); await loadRewards();
+}
 async function submitWish(form) {
   const f = new FormData(form), err = $('#wishErr');
   const price = parseFloat(String(f.get('price')).replace(/[^\d.]/g, '')), url = String(f.get('url') || '').trim(), title = String(f.get('title')).trim();

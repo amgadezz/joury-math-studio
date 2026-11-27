@@ -28,7 +28,16 @@ begin
   -- only the parent may set or change the milestone
   if coalesce(auth.role(), 'anon') <> 'authenticated' then
     if tg_op = 'INSERT' and new.milestone_id is not null then raise exception 'Only a parent can set the goal'; end if;
-    if tg_op = 'UPDATE' and (new.milestone_id is distinct from old.milestone_id or new.price_egp <> old.price_egp) then raise exception 'Only a parent can change the goal or price'; end if;
+    if tg_op = 'UPDATE' then
+      if new.milestone_id is distinct from old.milestone_id then raise exception 'Only a parent can change the goal'; end if;
+      if (new.title, new.url, new.price_egp) is distinct from (old.title, old.url, old.price_egp) and old.status not in ('pending', 'wished') then
+        raise exception 'This wish can no longer be edited';
+      end if;
+      -- Joury changed the price: send it back to the parent to choose a goal again
+      if new.price_egp <> old.price_egp and new.milestone_id is not null then
+        new.milestone_id := null; new.status := 'pending';
+      end if;
+    end if;
   end if;
   if new.milestone_id is null then
     if new.status not in ('pending', 'rejected') then raise exception 'Set a milestone first'; end if;
@@ -64,7 +73,7 @@ create policy "anyone reads wishlist" on wishlist for select to anon, authentica
 drop policy if exists "student adds wish" on wishlist;
 create policy "student adds wish" on wishlist for insert to anon with check (status = 'pending' and milestone_id is null);
 drop policy if exists "student claims wish" on wishlist;
-create policy "student claims wish" on wishlist for update to anon using (status in ('wished','claimed')) with check (status in ('wished','claimed'));
+create policy "student claims wish" on wishlist for update to anon using (status in ('pending','wished','claimed')) with check (status in ('pending','wished','claimed'));
 drop policy if exists "student removes wish" on wishlist;
 create policy "student removes wish" on wishlist for delete to anon using (status in ('pending','wished'));
 drop policy if exists "parent manages wishlist" on wishlist;

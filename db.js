@@ -41,6 +41,7 @@
     },
     async addWish(row) { const { error } = await client.from('wishlist').insert(row); return error; },
     async setWishStatus(id, status) { const { error } = await client.from('wishlist').update({ status }).eq('id', id); return error; },
+    async updateWish(id, patch) { const { error } = await client.from('wishlist').update(patch).eq('id', id); return error; },
     async removeWish(id) { const { error } = await client.from('wishlist').delete().eq('id', id); return error; },
     async getCustomQuestions() { if (!client) return []; const { data } = await client.from('custom_questions').select('*').eq('active', true); return data || []; },
   };
