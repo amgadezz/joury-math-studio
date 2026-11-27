@@ -48,6 +48,8 @@ function pickKid(id) {
   const list = kids(); kidId = (id && list.some(k => k.user_id === id)) ? id : (list.some(k => k.user_id === kidId) ? kidId : (list[0]?.user_id || ''));
   try { localStorage.setItem('monitor_kid', kidId); } catch {}
 }
+const MATH_BANK_GRADES = [6];
+const mathReady = (k = K()) => !!k && (k.subjects || []).includes('math') && MATH_BANK_GRADES.includes(+k.grade || 0);
 const SUBJECTS = [['math', '🔢', 'Math'], ['arabic', '🌙', 'Arabic'], ['social', '🌍', 'Social Studies'], ['science', '🔬', 'Science'], ['english', '📘', 'English'], ['german', '📙', 'German']];
 
 // ---------- auth ----------
@@ -142,7 +144,7 @@ async function loadAll(quiet) {
   for (;;) { if (!kidId) break; const { data, error } = await sb.from('attempts').select('*').eq('student_id', kidId).order('created_at', { ascending: false }).range(from, from + 999); if (error) { console.warn(error); break; } all = all.concat(data); if (data.length < 1000) break; from += 1000; }
   rows = all;
   control = kidId ? await DB.getControl(kidId) : null;
-  const { data: cq } = await sb.from('custom_questions').select('*').order('created_at', { ascending: false }); customQs = cq || [];
+  const { data: cq } = await sb.from('custom_questions').select('*').order('created_at', { ascending: false }); customQs = (cq || []).filter(q => !q.student_id || q.student_id === kidId);
   const [ms, ws] = await Promise.all([sb.from('milestones').select('*').order('points'), (kidId ? sb.from('wishlist').select('*').eq('student_id', kidId) : sb.from('wishlist').select('*').eq('student_id', '00000000-0000-0000-0000-000000000000')).order('created_at', { ascending: false })]);
   milestones = ms.data || []; wishes = ws.data || [];
   if (quiet) renderDash();
@@ -188,6 +190,7 @@ function chart14(rows) {
 }
 const heat = p => p >= 80 ? 'bg-emerald-500 text-white' : p >= 70 ? 'bg-emerald-200' : p >= 50 ? 'bg-amber-300' : 'bg-rose-400 text-white';
 function heatmap(A) {
+  if (!mathReady()) return `<div class="text-center text-slate-400 py-10"><div class="text-4xl mb-2">🗂️</div>No topics for ${esc(KN())} yet${K() && !(K().subjects || []).includes('math') ? ': switch Math on in ⚙️ Controls' : ` (Grade ${K()?.grade || '?'} content coming soon)`}</div>`;
   const unl = control?.unlocked || D.CHAPTERS.filter(c => c.term === 1).map(c => c.id);
   const list = D.CHAPTERS.filter(c => unl.includes(c.id) || A.by[c.id]);
   const T = D.LESSON_TARGET;
@@ -298,7 +301,7 @@ async function loadProbs() {
   if (!DB.configured) return;
   const { data, error } = await sb.from('problem_images').select('*').order('created_at', { ascending: false });
   if (error) { probs = []; probsErr = error.message; return; } probsErr = '';
-  probs = data || [];
+  probs = (data || []).filter(x => x.student_id === kidId);
   { const so = await sb.from('problem_solutions').select('*'); sols = Object.fromEntries((so.data || []).map(x => [x.photo_id, x])); }
   const need = probs.map(x => x.path).filter(pth => !probUrls[pth]);
   if (need.length) { const { data: urls } = await sb.storage.from('problems').createSignedUrls(need, 6 * 3600); (urls || []).forEach(u => { if (u.signedUrl) probUrls[u.path] = u.signedUrl; }); }
@@ -502,7 +505,7 @@ function wireProbs() {
       try {
         const blob = await shrinkImage(fl), path = `${new Date().toISOString().slice(0, 10)}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
         const up = await sb.storage.from('problems').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
-        const ins = await sb.from('problem_images').insert({ path, chapter: d.get('ch') || null, lesson: d.get('lesson') === '' ? null : +d.get('lesson'), note: String(d.get('note') || '').trim() || null }).select('id').single();
+        const ins = await sb.from('problem_images').insert({ student_id: kidId || null, path, chapter: d.get('ch') || null, lesson: d.get('lesson') === '' ? null : +d.get('lesson'), note: String(d.get('note') || '').trim() || null }).select('id').single();
         if (ins.error) { await sb.storage.from('problems').remove([path]); throw ins.error; }
         done++; newIds.push(ins.data.id);
       } catch (err) { failed++; console.warn(err); msg.dataset.err = err.message; }
@@ -602,7 +605,7 @@ function drawThread(force) { const t = $('#mthread'); if (!t) return; const atBo
 function closeChat() { chatOpen = false; $('#chatPanel')?.remove(); }
 
 function wireTop() {
-  document.querySelectorAll('[data-kid]').forEach(b => b.onclick = async () => { pickKid(b.dataset.kid); await loadAll(); renderDash(); if (typeof drawProbs === 'function') drawProbs(); if (chatOn) { drawThread(); fabBadge(); } });
+  document.querySelectorAll('[data-kid]').forEach(b => b.onclick = async () => { pickKid(b.dataset.kid); await loadAll(); await loadProbs(); renderDash(); if (typeof drawProbs === 'function') drawProbs(); if (chatOn) { drawThread(); fabBadge(); } });
   document.querySelectorAll('[data-addkid]').forEach(b => b.onclick = () => { showTab('control'); setTimeout(() => $('#addKidF [name=name]')?.focus(), 50); });
   document.querySelectorAll('[data-goprob]').forEach(b => b.onclick = () => showTab('problems'));
   document.querySelectorAll('[data-mtab]').forEach(b => b.onclick = () => showTab(b.dataset.mtab));
@@ -643,7 +646,7 @@ function wireForms() {
     if (f.vis === 'areagrid' && vp.length >= 2) visual = { type: 'areagrid', colHeads: vp, rowHeads: ['bar'], cells: [vp], summary: `total = ${vp.reduce((s, x) => s + (+x || 0), 0)}` };
     const row = { chapter: f.chapter, lesson: +f.lesson, type: f.type, prompt: f.prompt.trim(), answer: f.answer.trim(), options: f.type === 'mcq' ? [f.answer, f.o1, f.o2, f.o3].map(s => (s || '').trim()).filter(Boolean) : null, steps: [f.s1, f.s2, f.s3].map(s => (s || '').trim()).filter(Boolean), visual };
     if (row.type === 'mcq' && row.options.length < 2) return alert('Add at least one wrong option.');
-    const { error } = await sb.from('custom_questions').insert(row); if (error) return alert(error.message);
+    row.student_id = kidId || null; const { error } = await sb.from('custom_questions').insert(row); if (error) return alert(error.message);
     toast('Question pushed ✓'); await loadAll(); renderDash();
   };
   document.querySelectorAll('[data-qvis]').forEach(b => b.onclick = () => openQVisual(+b.dataset.qvis));

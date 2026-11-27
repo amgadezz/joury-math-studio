@@ -193,6 +193,9 @@ begin
     end if;
   end if;
 end $$;
+-- photos and parent questions made before v3 belong to the family's first child
+update problem_images p set student_id = (select user_id from profiles k where k.role = 'student' and k.family_id = p.family_id order by user_id limit 1) where student_id is null;
+update custom_questions q set student_id = (select user_id from profiles k where k.role = 'student' and k.family_id = q.family_id order by user_id limit 1) where student_id is null;
 update profiles p set email = u.email from auth.users u where u.id = p.user_id and p.email is null;
 
 -- ============ POINTS (per child) ============

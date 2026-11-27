@@ -375,7 +375,7 @@ Chapters:\n${chList}`;
       options = o.slice(0, 4);
       if (options.length < 2) { type = "input"; options = null; }
     }
-    return { chapter: c.id, lesson, difficulty, type, prompt: promptText, answer, options, steps, visual: cleanVisual((q as any).visual), source: "photo-ai", status: "review", active: true, photo_id: photo.id, created_by: `${g.by} (from photo)`.slice(0, 80) };
+    return { chapter: c.id, lesson, difficulty, type, prompt: promptText, answer, options, steps, visual: cleanVisual((q as any).visual), source: "photo-ai", status: "review", active: true, photo_id: photo.id, student_id: photo.student_id ?? null, created_by: `${g.by} (from photo)`.slice(0, 80) };
   }).filter(Boolean);
 
   if (!rows.length) return fail(`${g.by} could not make questions from this photo`, 502, g.tried);
