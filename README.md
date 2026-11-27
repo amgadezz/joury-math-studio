@@ -40,3 +40,11 @@ Open her app URL in Chrome, then **⋮ → Add to Home screen**. On her first lo
 
 ## Files
 `index.html` (student app) · `monitor.html` (parent) · `app-data.js` + `app-data-phase2.js` (curriculum, generators, diagrams) · `db.js` (sync + login) · `config.js` (keys) · `supabase.sql` (schema + RBAC) · `supabase-roles.sql` (assign roles) · `SPEC.md`
+
+## Family chat, gifts & badges
+- **Joury:** 💌 Messages on her home screen. She can send text and stickers, and sees read ticks (✓ sent, ✓✓ read).
+- **Parents:** the 💬 button at the bottom right of the monitor opens the chat, with three tabs:
+  - **Message:** normal chat.
+  - **🎁 Gift:** bonus points plus a note. They're added to her wishlist balance straight away.
+  - **🏅 Badge:** choose from 12 badges or rename one, plus a note. It appears on her profile under "From my family".
+- Only parents can send gifts and badges, and the database enforces this. New messages arrive live, and gifts and badges trigger a celebration on her phone.

@@ -80,6 +80,21 @@ create table if not exists wishlist (
 );
 alter table wishlist add column if not exists updated_by text;
 
+-- Family messages: chat + gifts (bonus points) + badges. Only parents may send gifts/badges.
+create table if not exists messages (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  sender_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  sender_name text,
+  sender_role text,
+  kind text not null default 'text' check (kind in ('text', 'gift', 'badge')),
+  body text check (body is null or char_length(body) <= 500),
+  gift_points int not null default 0 check (gift_points between 0 and 5000),
+  badge jsonb,                       -- {"icon":"🏆","title":"Math Champion"}
+  read_at timestamptz
+);
+create index if not exists messages_created_idx on messages (created_at desc);
+
 alter table profiles add column if not exists avatar jsonb;
 alter table profiles add column if not exists theme text;
 
@@ -95,8 +110,23 @@ revoke all on function public.app_name() from public;  grant execute on function
 
 -- Joury's total points without exposing her answers
 create or replace function public.student_points() returns bigint language sql stable security definer set search_path = public as $$
-  select case when public.app_role() is null then 0 else (select coalesce(sum(xp), 0) from attempts) end;
+  select case when public.app_role() is null then 0
+    else (select coalesce(sum(xp), 0) from attempts) + (select coalesce(sum(gift_points), 0) from messages where kind = 'gift') end;
 $$;
+
+-- stamp sender + block students from sending gifts/badges
+create or replace function messages_stamp() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  new.sender_id := auth.uid(); new.sender_name := public.app_name(); new.sender_role := public.app_role(); new.read_at := null;
+  if new.sender_role is null then raise exception 'No access'; end if;
+  if new.sender_role <> 'parent' and (new.kind <> 'text' or new.gift_points <> 0 or new.badge is not null) then raise exception 'Only parents can send gifts and badges'; end if;
+  if new.kind = 'text' then new.gift_points := 0; new.badge := null; if coalesce(trim(new.body), '') = '' then raise exception 'Empty message'; end if; end if;
+  if new.kind = 'gift' and new.gift_points <= 0 then raise exception 'A gift needs points'; end if;
+  if new.kind = 'badge' and (new.badge is null or coalesce(new.badge->>'title', '') = '') then raise exception 'A badge needs a title'; end if;
+  return new;
+end $$;
+drop trigger if exists messages_stamp on messages;
+create trigger messages_stamp before insert on messages for each row execute function messages_stamp();
 revoke all on function public.student_points() from public, anon;
 grant execute on function public.student_points() to authenticated;
 
@@ -142,6 +172,19 @@ alter table control enable row level security;
 alter table custom_questions enable row level security;
 alter table milestones enable row level security;
 alter table wishlist enable row level security;
+alter table messages enable row level security;
+
+-- messages: every family member reads the family thread and can send; you can only mark OTHER people's messages as read; parents may delete
+drop policy if exists "rbac messages read" on messages;
+create policy "rbac messages read" on messages for select to authenticated using (public.app_role() is not null);
+drop policy if exists "rbac messages send" on messages;
+create policy "rbac messages send" on messages for insert to authenticated with check (public.app_role() is not null);
+drop policy if exists "rbac messages mark read" on messages;
+create policy "rbac messages mark read" on messages for update to authenticated using (public.app_role() is not null and sender_id <> auth.uid()) with check (sender_id <> auth.uid());
+drop policy if exists "rbac messages delete" on messages;
+create policy "rbac messages delete" on messages for delete to authenticated using (public.app_role() = 'parent');
+revoke update on messages from authenticated, anon;
+grant update (read_at) on messages to authenticated;
 
 -- remove the old (pre-RBAC) policies
 drop policy if exists "student inserts attempts" on attempts;
@@ -161,7 +204,7 @@ drop policy if exists "parent manages wishlist" on wishlist;
 
 -- profiles: everyone sees their own row; parents see all
 drop policy if exists "rbac profiles read" on profiles;
-create policy "rbac profiles read" on profiles for select to authenticated using (user_id = auth.uid() or public.app_role() = 'parent');
+create policy "rbac profiles read" on profiles for select to authenticated using (public.app_role() is not null);   -- family members see each other's name + avatar
 -- everyone may change their OWN avatar/theme, but never their role or name
 drop policy if exists "rbac profiles self update" on profiles;
 create policy "rbac profiles self update" on profiles for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
@@ -207,6 +250,7 @@ create policy "rbac wishlist parent" on wishlist for all to authenticated using 
 -- ============ REALTIME ============
 do $$ begin alter publication supabase_realtime add table attempts; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table wishlist; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table messages; exception when duplicate_object then null; end $$;
 
 -- ============ STARTER MILESTONES ============
 insert into milestones (title, points, max_egp)

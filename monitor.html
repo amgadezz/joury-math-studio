@@ -11,11 +11,12 @@
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
-<script src="config.js?v=202611271933"></script>
-<script src="avatar.js?v=202611271933"></script>
-<script src="app-data.js?v=202611271933"></script>
-<script src="app-data-phase2.js?v=202611271933"></script>
-<script src="db.js?v=202611271933"></script>
+<script src="config.js?v=202611271939"></script>
+<script src="avatar.js?v=202611271939"></script>
+<script src="app-data.js?v=202611271939"></script>
+<script src="app-data-phase2.js?v=202611271939"></script>
+<script src="db.js?v=202611271939"></script>
+<script src="messages.js?v=202611271939"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; }
   .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -50,7 +51,7 @@ async function boot() {
   const me = await DB.whoami();
   if (!me) return renderLogin();
   if (me.role !== 'parent') { await DB.signOut(); return renderLogin(`"${me.name}" is not a parent account.`); }
-  family = await DB.family(); await loadAll(); renderDash(); subscribe(); setInterval(loadAll.bind(null, true), 60000);
+  family = await DB.family(); await loadAll(); renderDash(); subscribe(); startChat(); setInterval(loadAll.bind(null, true), 60000);
 }
 function localRows() { try { return (JSON.parse(localStorage.getItem('joury_math_y6_t1_v1')) || {}).log?.slice().reverse() || []; } catch { return []; } }
 function renderSetPassword(isInvite, err) {
@@ -208,6 +209,52 @@ function openAvatar() {
     const nv = Avatar.onClick(v, b); if (nv) { v = nv; draw(); }
   };
 }
+// ---------- family chat (floating panel, independent of dashboard re-renders) ----------
+let chatOn = false, chatOpen = false, chatTab = 'text', badgePick = 0;
+async function startChat() {
+  try { await Chat.load(); chatOn = true; } catch (e) { console.warn('chat', e); return; }
+  const fab = document.createElement('button'); fab.id = 'chatFab'; fab.className = 'fixed bottom-5 right-5 z-40 w-16 h-16 rounded-full bg-indigo-600 text-white text-3xl shadow-xl grid place-items-center'; fab.setAttribute('aria-label', 'Family chat');
+  fab.onclick = () => { chatOpen ? closeChat() : openChat(); }; document.body.appendChild(fab); fabBadge();
+  Chat.subscribe((type, m) => {
+    if (type === 'INSERT' && m.sender_id !== DB.me().id) { if (chatOpen) Chat.markRead([m.id]); else toast(`💌 ${m.sender_name}: ${m.kind === 'text' ? String(m.body).slice(0, 50) : m.kind === 'gift' ? 'sent a gift' : 'gave a badge'}`); }
+    if (type === 'INSERT' && m.kind === 'gift') renderDash();
+    drawThread(); fabBadge();
+  });
+}
+function fabBadge() { const n = Chat.unread(DB.me().id).length, f = $('#chatFab'); if (f) f.innerHTML = `💬${n ? `<span class="absolute -top-1 -right-1 min-w-[24px] h-6 px-1.5 rounded-full bg-rose-500 text-white text-sm font-bold grid place-items-center">${n}</span>` : ''}`; }
+function openChat() {
+  chatOpen = true; let p = $('#chatPanel');
+  if (!p) { p = document.createElement('div'); p.id = 'chatPanel'; p.className = 'fixed inset-y-0 right-0 z-50 w-full max-w-md bg-slate-50 shadow-2xl flex flex-col'; document.body.appendChild(p); }
+  const j = Object.values(Chat.family()).find(f => f.role === 'student');
+  p.innerHTML = `<div class="flex items-center gap-3 p-4 bg-white border-b">${j ? Avatar.html(j.avatar, 40) : ''}<div class="flex-1"><div class="font-extrabold">Family chat</div><div class="text-xs text-slate-500">Joury, Mom & Dad</div></div><button id="chatX" class="text-2xl px-2">✕</button></div>
+    <div id="mthread" class="flex-1 overflow-y-auto px-3 py-2"></div>
+    <div class="bg-white border-t p-3"><div class="flex gap-1 mb-2">${[['text', '💬 Message'], ['gift', '🎁 Gift'], ['badge', '🏅 Badge']].map(([k, l]) => `<button data-tab="${k}" class="flex-1 py-2 rounded-xl text-sm font-bold ${chatTab === k ? 'bg-indigo-600 text-white' : 'bg-slate-100'}">${l}</button>`).join('')}</div>
+    <form id="chatF" class="flex flex-col gap-2">${composer()}</form></div>`;
+  $('#chatX').onclick = closeChat;
+  p.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { chatTab = b.dataset.tab; openChat(); });
+  p.querySelectorAll('[data-bp]').forEach(b => b.onclick = () => { badgePick = +b.dataset.bp; p.querySelectorAll('[data-bp]').forEach(x => x.classList.toggle('ring-4', x === b)); const t = $('#chatF [name=title]'); if (t) t.value = Chat.BADGES[badgePick][1]; });
+  $('#chatF').onsubmit = sendChat;
+  drawThread(true); Chat.markRead(Chat.unread(DB.me().id).map(m => m.id)); fabBadge();
+}
+function composer() {
+  if (chatTab === 'gift') return `<div class="flex items-center gap-2"><span class="text-3xl">🎁</span><input name="pts" type="number" min="1" max="5000" step="5" required class="inp" placeholder="Points, e.g. 50"></div>
+    <input name="body" maxlength="500" class="inp" placeholder="Note, e.g. For working so hard today!"><button class="btn bg-amber-500 text-white">Send gift</button>
+    <div class="text-xs text-slate-500">Gift points are added to Joury's wishlist balance straight away.</div>`;
+  if (chatTab === 'badge') return `<div class="grid grid-cols-6 gap-1.5">${Chat.BADGES.map(([i, t], k) => `<button type="button" data-bp="${k}" title="${esc(t)}" class="text-2xl aspect-square rounded-xl bg-slate-100 ring-indigo-500 ${k === badgePick ? 'ring-4' : ''}">${i}</button>`).join('')}</div>
+    <input name="title" maxlength="40" required class="inp" value="${esc(Chat.BADGES[badgePick][1])}" placeholder="Badge title">
+    <input name="body" maxlength="500" class="inp" placeholder="Note, e.g. You finished all of Rounding!"><button class="btn bg-indigo-600 text-white">Award badge</button>`;
+  return `<div class="flex gap-2"><input name="body" maxlength="500" required autocomplete="off" class="inp" placeholder="Message to Joury…"><button class="btn bg-indigo-600 text-white">Send</button></div>`;
+}
+async function sendChat(e) {
+  e.preventDefault(); const f = new FormData(e.target), body = String(f.get('body') || '').trim() || null;
+  const row = chatTab === 'gift' ? { kind: 'gift', gift_points: +f.get('pts'), body } : chatTab === 'badge' ? { kind: 'badge', badge: { icon: Chat.BADGES[badgePick][0], title: String(f.get('title')).trim() }, body } : { kind: 'text', body };
+  if (chatTab === 'gift' && !confirm(`Send Joury ${row.gift_points} gift points?`)) return;
+  const err = await Chat.send(row); if (err) return alert(err.message);
+  e.target.reset(); if (chatTab !== 'text') { chatTab = 'text'; openChat(); toast(row.kind === 'gift' ? 'Gift sent 🎁' : 'Badge awarded 🏅'); }
+}
+function drawThread(force) { const t = $('#mthread'); if (!t) return; const atBottom = force || t.scrollHeight - t.scrollTop - t.clientHeight < 80; t.innerHTML = Chat.thread(DB.me().id); if (atBottom) t.scrollTop = t.scrollHeight; }
+function closeChat() { chatOpen = false; $('#chatPanel')?.remove(); }
+
 function wireTop() {
   if ($('#myAv')) $('#myAv').onclick = openAvatar;
   $('#refresh').onclick = async () => { if (DB.configured) await loadAll(); else rows = localRows(); renderDash(); };
@@ -242,7 +289,7 @@ function goalPicker(w) {
 const msTitle = id => milestones.find(m => m.id === id)?.title || '?';
 function rewardsPanel() {
   if (!DB.configured) return '';
-  const earned = rows.reduce((s, r) => s + (r.xp || 0), 0), spent = wishes.filter(w => ['claimed', 'approved', 'delivered'].includes(w.status)).reduce((s, w) => s + (milestones.find(m => m.id === w.milestone_id)?.points || 0), 0);
+  const earned = rows.reduce((s, r) => s + (r.xp || 0), 0) + (chatOn ? Chat.giftsTotal() : 0), spent = wishes.filter(w => ['claimed', 'approved', 'delivered'].includes(w.status)).reduce((s, w) => s + (milestones.find(m => m.id === w.milestone_id)?.points || 0), 0);
   const badge = { pending: 'bg-amber-100 text-amber-700', wished: 'bg-slate-100 text-slate-600', claimed: 'bg-pink-100 text-pink-700', approved: 'bg-emerald-100 text-emerald-700', delivered: 'bg-indigo-100 text-indigo-700', rejected: 'bg-rose-100 text-rose-700' };
   return `<h2 class="font-extrabold text-lg mb-3">🎁 Rewards</h2><div class="grid md:grid-cols-5 gap-4">
   <div class="card p-5 md:col-span-2"><div class="flex justify-between text-sm mb-3"><span>Points earned <b>${earned}</b></span><span>Spent <b>${spent}</b></span><span>Balance <b class="text-pink-600">${earned - spent}</b></span></div>

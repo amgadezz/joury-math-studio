@@ -13,14 +13,15 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="avatar.js?v=202611271933"></script>
+<script src="avatar.js?v=202611271939"></script>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611271933"></script>
-<script src="app-data.js?v=202611271933"></script>
-<script src="app-data-phase2.js?v=202611271933"></script>
-<script src="db.js?v=202611271933"></script>
+<script src="config.js?v=202611271939"></script>
+<script src="app-data.js?v=202611271939"></script>
+<script src="app-data-phase2.js?v=202611271939"></script>
+<script src="db.js?v=202611271939"></script>
+<script src="messages.js?v=202611271939"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; }
   .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
@@ -194,6 +195,7 @@ function homeView() {
     <button data-act="mistakes" class="btn card px-3 py-3 text-left ${due ? 'border-2 border-rose-200' : ''}"><div class="text-2xl">🔧</div><div>Fix My Mistakes</div><div class="text-xs font-medium text-slate-500">${due ? due + ' ready to fix' : S.mistakes.length ? 'All caught up ✓' : 'Nothing yet'}</div></button>
     <button data-act="mock" class="btn card px-3 py-3 text-left"><div class="text-2xl">📝</div><div>Mock Exam</div><div class="text-xs font-medium text-slate-500">15 or 25 questions</div></button>
   </div>
+  ${chatCard()}
   ${rewardTeaser()}
   <h2 class="font-extrabold text-lg mb-2">Term 1 chapters</h2>
   <div class="grid grid-cols-2 gap-3 mb-6">${D.CHAPTERS.filter(c => TERM1.includes(c.id)).map(chapterCard).join('')}</div>
@@ -328,6 +330,7 @@ function profileView() {
   <div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">🎨 My theme</h2><p class="text-sm text-slate-500 mb-3">Pick the colours you like best!</p>${Avatar.themePicker(S.theme)}</div>
   <div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">✨ Make your avatar</h2>${Avatar.builder(S.av)}</div>
   <div class="card p-5 mb-4 grid grid-cols-3 text-center"><div><div class="text-2xl font-extrabold">${S.total}</div><div class="text-xs text-slate-500">answered</div></div><div><div class="text-2xl font-extrabold">${S.xp}</div><div class="text-xs text-slate-500">XP</div></div><div><div class="text-2xl font-extrabold">${S.best}</div><div class="text-xs text-slate-500">best streak</div></div></div>
+  ${chatReady && Chat.badges().length ? `<div class="card p-5 mb-4 bg-gradient-to-br from-indigo-50 to-pink-50"><h2 class="font-extrabold mb-3">💝 From my family</h2><div class="grid grid-cols-3 gap-3">${Chat.badges().slice().reverse().map(m => `<div class="text-center p-2 rounded-2xl bg-white"><div class="text-4xl">${esc(m.badge?.icon || '🏅')}</div><div class="text-xs font-bold mt-1">${esc(m.badge?.title || '')}</div><div class="text-[11px] text-slate-500">from ${esc(m.sender_name || '')}</div></div>`).join('')}</div></div>` : ''}
   <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>
   ${DB.me() ? `<div class="text-center mt-6 text-sm text-slate-500">Logged in as <b>${esc(DB.me().name)}</b><br><button data-act="logout" class="btn px-6 mt-2 bg-white border-2 border-slate-200 text-slate-600">Log out</button></div>` : ''}`;
 }
@@ -357,8 +360,9 @@ async function doLogin(form) {
 
 function render() {
   const v = view.name;
-  $('#app').innerHTML = v === 'login' ? loginView() : v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : v === 'rewards' ? rewardsView() : profileView();
+  $('#app').innerHTML = v === 'login' ? loginView() : v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : v === 'rewards' ? rewardsView() : v === 'messages' ? messagesView() : profileView();
   const inp = $('#ans'); if (inp && !inp.disabled) inp.focus({ preventScroll: true });
+  if (v === 'messages') { const t = $('#thread'); if (t) t.scrollTop = t.scrollHeight; markChatRead(); }
 }
 
 // ---------- answering ----------
@@ -398,13 +402,14 @@ function toast(msg) { const t = document.createElement('div'); t.className = 'fi
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const d = b.dataset;
-  if (d.go) { view = { name: d.go }; render(); scrollTo(0, 0); if (d.go === 'rewards') loadRewards(); }
+  if (d.go) { view = { name: d.go }; render(); scrollTo(0, 0); if (d.go === 'rewards') loadRewards(); if (d.go === 'messages' && !chatReady) loadChat(); }
   else if (d.chapter) { view = { name: 'chapter', id: d.chapter }; render(); scrollTo(0, 0); }
   else if (d.practice) startQuiz('practice', buildPractice(d.practice, d.lesson != null ? +d.lesson : null), chapter(d.practice).title, d.practice);
   else if (d.mock) startQuiz('mock', buildMock(+d.mock), 'Mock Exam');
   else if (d.claim) { if (confirm('Claim this reward? Your parent will be told.')) DB.setWishStatus(+d.claim, 'claimed').then(e => { if (e) toast('Could not claim — try again'); else { toast('Claimed! 🎉 Waiting for your parent'); celebrate(true); } loadRewards(); }); }
   else if (d.act === 'peek') { const p = $('#lp'); p.type = p.type === 'password' ? 'text' : 'password'; }
   else if (d.act === 'logout') { if (confirm('Log out? Your progress is saved.')) DB.signOut().then(() => { view = { name: 'login' }; render(); }); }
+  else if (d.sticker) sendMsg(d.sticker);
   else if (d.editwish) { editWish = +d.editwish; render(); }
   else if (d.canceledit) { editWish = null; render(); }
   else if (d.unwish) { if (confirm('Remove this wish?')) DB.removeWish(+d.unwish).then(loadRewards); }
@@ -418,6 +423,7 @@ document.addEventListener('click', e => {
   else if (d.act === 'mistakes') { const due = dueMistakes(); if (!due.length) return toast(S.mistakes.length ? 'All caught up! Come back tomorrow 🌙' : 'No mistakes to fix yet 🎉'); startQuiz('mistakes', shuffle(due).slice(0, 10).map(m => m.q), 'Fix My Mistakes'); }
 });
 document.addEventListener('submit', e => {
+  if (e.target.id === 'msgForm') { e.preventDefault(); const i = $('#msgIn'), v = i.value.trim(); if (v) { i.value = ''; sendMsg(v); } return; }
   if (e.target.id === 'loginForm') { e.preventDefault(); return doLogin(e.target); }
   if (e.target.id === 'wishForm') { e.preventDefault(); return submitWish(e.target); }
   if (e.target.dataset.editform) { e.preventDefault(); return saveWishEdit(e.target); }
@@ -451,9 +457,56 @@ async function submitWish(form) {
   form.reset(); toast('Added! Your parent will set the goal 💖'); await loadRewards();
 }
 
+// ---------- family chat ----------
+let chatReady = false, chatSub = null;
+async function loadChat() {
+  if (!DB.configured || !DB.me()) return;
+  try { await Chat.load(); chatReady = true; if (!chatSub) chatSub = Chat.subscribe(onChat); announceGifts(); } catch (e) { console.warn('chat', e); }
+  refreshChatUI();
+}
+function announceGifts() {
+  const me = DB.me()?.id, seen = new Set(S.announced || []);
+  const fresh = Chat.unread(me).filter(m => m.kind !== 'text' && !seen.has(m.id));
+  if (!fresh.length) return;
+  S.announced = [...seen, ...fresh.map(m => m.id)].slice(-200); persist();
+  const g = fresh.filter(m => m.kind === 'gift').reduce((n, m) => n + m.gift_points, 0), b = fresh.filter(m => m.kind === 'badge').length;
+  toast([g ? `🎁 You got ${g} gift points!` : '', b ? `🏅 ${b} new badge${b > 1 ? 's' : ''}!` : ''].filter(Boolean).join('  ') + ' Open Messages 💌'); celebrate(true);
+}
+function onChat(type, m) {
+  const me = DB.me()?.id;
+  if (type === 'INSERT' && m.sender_id !== me) {
+    if (view.name === 'messages') markChatRead();
+    else toast(m.kind === 'gift' ? `🎁 ${m.sender_name} sent you ${m.gift_points} points!` : m.kind === 'badge' ? `🏅 ${m.sender_name} gave you a badge: ${m.badge?.title || ''}` : `💌 ${m.sender_name}: ${String(m.body).slice(0, 40)}`);
+    if (m.kind !== 'text') { S.announced = [...(S.announced || []), m.id].slice(-200); persist(); celebrate(true); loadRewards(); }
+  }
+  refreshChatUI();
+}
+function refreshChatUI() {
+  if (view.name === 'messages') { const t = $('#thread'); if (t) { const atBottom = t.scrollHeight - t.scrollTop - t.clientHeight < 80; t.innerHTML = chatReady ? Chat.thread(DB.me().id) : ''; if (atBottom) t.scrollTop = t.scrollHeight; } }
+  else if (view.name === 'home') { const el = $('#chatCard'); if (el) el.outerHTML = chatCard(); }
+}
+function markChatRead() { if (!chatReady) return; const ids = Chat.unread(DB.me()?.id).map(m => m.id); if (ids.length) Chat.markRead(ids); }
+async function sendMsg(body) {
+  const e = await Chat.send({ kind: 'text', body });
+  if (e) return toast('Could not send — check your internet');
+  if (!chatSub) { await Chat.load(); refreshChatUI(); }
+}
+function chatCard() {
+  if (!DB.configured || !DB.me()) return '';
+  const n = chatReady ? Chat.unread(DB.me().id).length : 0;
+  return `<button id="chatCard" data-go="messages" class="w-full text-left card p-4 mb-4 flex items-center gap-3 ${n ? 'border-2 border-indigo-300' : ''}"><span class="text-3xl">💌</span><div class="flex-1"><div class="font-extrabold">Messages</div><div class="text-sm text-slate-500">${n ? `${n} new from your family!` : 'Chat with Mom & Dad'}</div></div>${n ? `<span class="min-w-[28px] h-7 px-2 rounded-full bg-rose-500 text-white font-bold grid place-items-center">${n}</span>` : '<span class="text-slate-300 text-xl">›</span>'}</button>`;
+}
+function messagesView() {
+  return `<div class="flex flex-col" style="height:calc(100dvh - 16px)">
+  <div class="py-3 flex items-center gap-3"><button data-go="home" class="btn px-4 bg-white card">← Back</button><h1 class="font-extrabold text-lg flex-1">💌 Family chat</h1>${syncPill()}</div>
+  <div id="thread" class="flex-1 overflow-y-auto px-1 pb-2">${chatReady ? Chat.thread(DB.me().id) : '<div class="text-center text-slate-400 py-10">Loading messages…</div>'}</div>
+  <div class="flex gap-1.5 overflow-x-auto py-2">${Chat.STICKERS.map(s => `<button data-sticker="${s}" class="text-2xl w-12 h-12 rounded-2xl bg-white card shrink-0">${s}</button>`).join('')}</div>
+  <form id="msgForm" class="flex gap-2 pb-2"><input id="msgIn" maxlength="500" autocomplete="off" class="flex-1 min-w-0 border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-lg" style="min-height:52px" placeholder="Write a message…"><button class="btn bg-indigo-600 text-white px-5">Send</button></form></div>`;
+}
+
 let cloudStarted = false;
 function startCloud() {
-  pullCloud();
+  pullCloud(); loadChat();
   if (cloudStarted) return; cloudStarted = true;
   setInterval(pullCloud, 5 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && DB.me()) pullCloud(); });
