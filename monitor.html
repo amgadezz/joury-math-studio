@@ -277,15 +277,17 @@ async function aiGenerate(id) {
 function visBlock(q, saved = false) {
   const svg = q.visual ? D.renderVisualSVG(q.visual) : '';
   return svg
-    ? `<div class="rounded-xl border border-slate-200 bg-slate-50 p-2"><div class="flex flex-wrap items-center gap-2 mb-1">${saved ? '<span class="text-xs font-semibold flex-1">🖼️ Diagram Joury sees (saved)</span>' : '<label class="flex items-center gap-2 text-xs font-semibold flex-1"><input type="checkbox" name="keepVisual" checked class="w-4 h-4"> 🖼️ Show this diagram to Joury (check it matches the question)</label>'}<button type="button" data-mkvis="${q.id}" class="text-xs font-bold text-indigo-600 px-2 py-1 rounded-lg hover:bg-indigo-50">🔄 Try another diagram</button></div><div class="bg-white rounded-lg p-1">${svg}</div></div>`
-    : `<div class="flex items-center gap-2 rounded-xl border border-dashed border-slate-300 p-2"><span class="text-xs text-slate-500 flex-1">No diagram yet</span><button type="button" data-mkvis="${q.id}" class="btn bg-indigo-50 text-indigo-700 text-xs py-2">🖼️ Make a diagram with AI</button></div>`;
+    ? `<div class="rounded-xl border border-slate-200 bg-slate-50 p-2"><div class="flex flex-wrap items-center gap-2 mb-1">${saved ? '<span class="text-xs font-semibold flex-1">🖼️ Diagram Joury sees (saved)</span>' : '<label class="flex items-center gap-2 text-xs font-semibold flex-1"><input type="checkbox" name="keepVisual" checked class="w-4 h-4"> 🖼️ Show this diagram to Joury (check it matches the question)</label>'}<button type="button" data-mkvis="${q.id}" class="text-xs font-bold text-indigo-600 px-2 py-1 rounded-lg hover:bg-indigo-50">🔄 Try another diagram</button></div><div class="bg-white rounded-lg p-1">${svg}</div><input type="text" data-visnote="${q.id}" maxlength="200" class="inp text-xs py-1.5 mt-2" placeholder="✏️ Note for the AI (optional), e.g. show the dent on the right side"></div>`
+    : `<div class="rounded-xl border border-dashed border-slate-300 p-2"><div class="flex items-center gap-2"><span class="text-xs text-slate-500 flex-1">No diagram yet</span><button type="button" data-mkvis="${q.id}" class="btn bg-indigo-50 text-indigo-700 text-xs py-2">🖼️ Make a diagram with AI</button></div><input type="text" data-visnote="${q.id}" maxlength="200" class="inp text-xs py-1.5 mt-2" placeholder="✏️ Note for the AI (optional), e.g. show the dent on the right side"></div>`;
 }
 function wireVis(root) {
+  root.querySelectorAll('[data-visnote]').forEach(inp => inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); root.querySelector(`[data-mkvis="${inp.dataset.visnote}"]`)?.click(); } });
   root.querySelectorAll('[data-mkvis]').forEach(b => b.onclick = async () => {
     const id = +b.dataset.mkvis, q = customQs.find(z => z.id === id); if (!q) return;
     b.disabled = true; b.textContent = '⏳ Drawing…';
     const form = b.closest('form'), cur = form ? { prompt: form.querySelector('[name=prompt]')?.value, answer: form.querySelector('[name=answer]')?.value, steps: (form.querySelector('[name=steps]')?.value || '').split('\n').map(x => x.trim()).filter(Boolean) } : {};
-    const { data, error } = await sb.functions.invoke('photo-questions', { body: { mode: 'visual', question_id: id, avoid: q.visual?.type || '', ...cur } });
+    const noteEl = root.querySelector(`[data-visnote="${id}"]`) || document.querySelector(`[data-visnote="${id}"]`), visNote = (noteEl?.value || '').trim();
+    const { data, error } = await sb.functions.invoke('photo-questions', { body: { mode: 'visual', question_id: id, avoid: visNote ? '' : (q.visual?.type || ''), note: visNote, ...cur } });
     let msg = data?.error || ''; if (error) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
     if (msg) { b.disabled = false; b.textContent = q.visual ? '🔄 Try another diagram' : '🖼️ Make a diagram with AI'; return toast('⚠️ ' + msg); }
     q.visual = data.visual; const host = root.querySelector(`[data-vishost="${id}"]`) || document.querySelector(`[data-vishost="${id}"]`);

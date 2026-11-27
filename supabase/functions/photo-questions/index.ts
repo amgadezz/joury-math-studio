@@ -255,6 +255,7 @@ Deno.serve(async (req) => {
   // ----- mode "visual": add or replace the diagram of ONE question (text only, no photo) -----
   if ((body as any).mode === "visual") {
     const qid = Number((body as any).question_id), avoid = String((body as any).avoid ?? "").slice(0, 20);
+    const pnote = String((body as any).note ?? "").replace(/[`$]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
     const { data: q } = await sb.from("custom_questions").select("*").eq("id", qid).maybeSingle();
     if (!q) return json({ error: "Question not found" }, 404);
     // use the parent's unsaved edits from the review card, if sent
@@ -265,7 +266,7 @@ Deno.serve(async (req) => {
 Question: ${q.prompt}
 ${q.type === "mcq" && q.options?.length ? `Choices: ${q.options.join(" | ")}\n` : ""}Correct answer: ${q.answer}
 Solution steps: ${(q.steps || []).join(" / ")}
-${avoid ? `Use a different diagram type than "${avoid}" if another one fits.\n` : ""}${VISUAL_GUIDE.replace('- visual: a JSON string for ONE helpful diagram (or "" if none helps).', 'Put the diagram JSON (as a string) in the field "visual".')}`;
+${pnote ? `The parent asked for this in the diagram: "${pnote}". Follow it as long as it stays mathematically correct and does not reveal the answer.\n` : ""}${avoid ? `Use a different diagram type than "${avoid}" if another one fits.\n` : ""}${VISUAL_GUIDE.replace('- visual: a JSON string for ONE helpful diagram (or "" if none helps).', 'Put the diagram JSON (as a string) in the field "visual".')}`;
     const g = await generate(vprompt, null, "visual", (d) => cleanVisual(d) != null);
     if ("error" in g) return json({ error: g.error, tried: g.tried }, g.status);
     const visual = cleanVisual(g.data);
