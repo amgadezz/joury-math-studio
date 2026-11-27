@@ -1,6 +1,6 @@
 /* Avatar builder + themes, shared by index.html and monitor.html */
 (function () {
-  const CHARS = ['🦄', '🐱', '🦊', '🐼', '🐬', '🦋', '🐨', '🦁', '🐰', '🐸', '🐧', '🦉', '🐻', '🐯', '👧', '👩', '👨', '🧑', '🤖', '👽', '🐲', '🌸', '⭐', '🚀'];
+  const CHARS = ['🦄', '🐱', '🦊', '🐼', '🐬', '🦋', '🐨', '🦁', '🐰', '🐮', '🐄', '🐸', '🐧', '🦉', '🐻', '🐯', '👧', '👩', '👨', '🧑', '🤖', '👽', '🐲', '🌸', '⭐', '🚀'];
   const BGS = ['#E0E7FF', '#FCE7F3', '#DBEAFE', '#D1FAE5', '#FEF3C7', '#FFE4E6', '#EDE9FE', '#CCFBF1', '#FDE68A', '#1E293B'];
   const ACCS = ['', '👑', '🎀', '🕶️', '🎧', '⭐', '🌈', '🎩', '🌸', '✨', '❤️', '🧢'];
   const DEFAULT = { c: '🦄', bg: '#FCE7F3', a: '👑' };
