@@ -4,8 +4,8 @@ A Year 6 maths practice app for Joury, plus a live parent monitor. It's static H
 
 | Page | URL | Who logs in |
 |---|---|---|
-| Joury's app | `https://<username>.github.io/joury-math-studio/` | Joury (username `joury`) |
-| Parent monitor | `https://<username>.github.io/joury-math-studio/monitor.html` | Dad or Mom (email) |
+| Joury's app | `https://<username>.github.io/studypal/` | Joury (username `joury`) |
+| Parent monitor | `https://<username>.github.io/studypal/monitor.html` | Dad or Mom (email) |
 
 ## Roles (RBAC)
 | Role | Accounts | Can do |

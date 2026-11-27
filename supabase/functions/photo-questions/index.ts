@@ -186,7 +186,7 @@ async function tryGemini(key: string, model: string, prompt: string, b64: string
 async function tryOpenRouter(key: string, model: string, prompt: string, b64: string | null, strict: boolean, kind: Kind): Promise<Try> {
   const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "HTTP-Referer": "https://amgadezz.github.io/joury-math-studio/", "X-Title": "Math Studio" },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "HTTP-Referer": "https://amgadezz.github.io/studypal/", "X-Title": "StudyPal" },
     body: JSON.stringify({
       model, temperature: 0.4,
       messages: [{ role: "user", content: [
