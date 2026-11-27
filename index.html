@@ -13,15 +13,15 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="avatar.js?v=202611272002"></script>
+<script src="avatar.js?v=202611272041"></script>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611272002"></script>
-<script src="app-data.js?v=202611272002"></script>
-<script src="app-data-phase2.js?v=202611272002"></script>
-<script src="db.js?v=202611272002"></script>
-<script src="messages.js?v=202611272002"></script>
+<script src="config.js?v=202611272041"></script>
+<script src="app-data.js?v=202611272041"></script>
+<script src="app-data-phase2.js?v=202611272041"></script>
+<script src="db.js?v=202611272041"></script>
+<script src="messages.js?v=202611272041"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; min-height: 100vh; background-attachment: fixed !important; }
   .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
@@ -492,7 +492,7 @@ async function loadChat() {
 }
 function announceGifts() {
   const me = DB.me()?.id, seen = new Set(S.announced || []);
-  const fresh = Chat.unread(me).filter(m => m.kind !== 'text' && !seen.has(m.id));
+  const fresh = Chat.unread(me).filter(m => (m.kind === 'gift' || m.kind === 'badge') && !seen.has(m.id));
   if (!fresh.length) return;
   S.announced = [...seen, ...fresh.map(m => m.id)].slice(-200); persist();
   const g = fresh.filter(m => m.kind === 'gift').reduce((n, m) => n + m.gift_points, 0), b = fresh.filter(m => m.kind === 'badge').length;
@@ -502,8 +502,9 @@ function onChat(type, m) {
   const me = DB.me()?.id;
   if (type === 'INSERT' && m.sender_id !== me) {
     if (view.name === 'messages') markChatRead();
-    else toast(m.kind === 'gift' ? `🎁 ${m.sender_name} sent you ${m.gift_points} points!` : m.kind === 'badge' ? `🏅 ${m.sender_name} gave you a badge: ${m.badge?.title || ''}` : `💌 ${m.sender_name}: ${String(m.body).slice(0, 40)}`);
-    if (m.kind !== 'text') { S.announced = [...(S.announced || []), m.id].slice(-200); persist(); celebrate(true); loadRewards(); }
+    else toast(m.kind === 'deduct' ? `➖ ${m.sender_name} took away ${-m.gift_points} points: ${m.body || ''}` : m.kind === 'gift' ? `🎁 ${m.sender_name} sent you ${m.gift_points} points!` : m.kind === 'badge' ? `🏅 ${m.sender_name} gave you a badge: ${m.badge?.title || ''}` : `💌 ${m.sender_name}: ${String(m.body).slice(0, 40)}`);
+    if (m.kind === 'gift' || m.kind === 'badge') { S.announced = [...(S.announced || []), m.id].slice(-200); persist(); celebrate(true); }
+    if (m.kind !== 'text') loadRewards();
   }
   refreshChatUI();
 }

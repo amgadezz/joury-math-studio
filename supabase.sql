@@ -94,6 +94,11 @@ create table if not exists messages (
   read_at timestamptz
 );
 create index if not exists messages_created_idx on messages (created_at desc);
+-- allow "deduct" messages (negative points), added after the table was first created
+alter table messages drop constraint if exists messages_kind_check;
+alter table messages add constraint messages_kind_check check (kind in ('text', 'gift', 'badge', 'deduct'));
+alter table messages drop constraint if exists messages_gift_points_check;
+alter table messages add constraint messages_gift_points_check check (gift_points between -5000 and 5000);
 
 alter table profiles add column if not exists avatar jsonb;
 alter table profiles add column if not exists theme text;
@@ -111,8 +116,14 @@ revoke all on function public.app_name() from public;  grant execute on function
 -- Joury's total points without exposing her answers
 create or replace function public.student_points() returns bigint language sql stable security definer set search_path = public as $$
   select case when public.app_role() is null then 0
-    else (select coalesce(sum(xp), 0) from attempts) + (select coalesce(sum(gift_points), 0) from messages where kind = 'gift') end;
+    else (select coalesce(sum(xp), 0) from attempts) + (select coalesce(sum(gift_points), 0) from messages where kind in ('gift', 'deduct')) end;
 $$;
+-- points already spent on claimed / approved / delivered wishes
+create or replace function public.student_points_spent() returns bigint language sql stable security definer set search_path = public as $$
+  select coalesce(sum(m.points), 0) from wishlist w join milestones m on m.id = w.milestone_id where w.status in ('claimed', 'approved', 'delivered');
+$$;
+revoke all on function public.student_points_spent() from public, anon;
+grant execute on function public.student_points_spent() to authenticated;
 
 -- stamp sender + block students from sending gifts/badges
 create or replace function messages_stamp() returns trigger language plpgsql security definer set search_path = public as $$
@@ -122,6 +133,14 @@ begin
   if new.sender_role <> 'parent' and (new.kind <> 'text' or new.gift_points <> 0 or new.badge is not null) then raise exception 'Only parents can send gifts and badges'; end if;
   if new.kind = 'text' then new.gift_points := 0; new.badge := null; if coalesce(trim(new.body), '') = '' then raise exception 'Empty message'; end if; end if;
   if new.kind = 'gift' and new.gift_points <= 0 then raise exception 'A gift needs points'; end if;
+  if new.kind = 'deduct' then
+    if new.gift_points >= 0 then raise exception 'A deduction must be a negative number of points'; end if;
+    if coalesce(trim(new.body), '') = '' then raise exception 'Please write a reason for the deduction'; end if;
+    if public.student_points() - public.student_points_spent() + new.gift_points < 0 then
+      raise exception 'Joury only has % points to spend', public.student_points() - public.student_points_spent();
+    end if;
+    new.badge := null;
+  end if;
   if new.kind = 'badge' and (new.badge is null or coalesce(new.badge->>'title', '') = '') then raise exception 'A badge needs a title'; end if;
   return new;
 end $$;

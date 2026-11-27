@@ -30,13 +30,20 @@
       }).subscribe();
   }
   const unread = (meId) => cache.filter((m) => m.sender_id !== meId && !m.read_at);
-  const giftsTotal = () => cache.filter((m) => m.kind === 'gift').reduce((s, m) => s + (m.gift_points || 0), 0);
+  const giftsTotal = () => cache.filter((m) => m.kind === 'gift' || m.kind === 'deduct').reduce((s, m) => s + (m.gift_points || 0), 0);
   const badges = () => cache.filter((m) => m.kind === 'badge');
 
   function avatarOf(m, size) { const f = family[m.sender_id]; return window.Avatar ? Avatar.html(f?.avatar, size) : ''; }
   function bubble(m, meId) {
     const mine = m.sender_id === meId, who = esc(family[m.sender_id]?.display_name || m.sender_name || '');
     const tick = mine ? `<span class="ml-1">${m.read_at ? '✓✓' : '✓'}</span>` : '';
+    if (m.kind === 'deduct') {
+      return `<div class="flex justify-center my-3"><div class="w-full max-w-xs rounded-3xl p-4 text-center shadow-sm border-2 bg-rose-50 border-rose-200">
+        <div class="text-4xl">➖</div><div class="font-extrabold text-lg text-rose-700 mt-1">${m.gift_points} points</div>
+        <div class="text-xs font-semibold text-slate-500 flex items-center justify-center gap-1 mt-1">${avatarOf(m, 18)} Deducted by ${who}</div>
+        ${m.body ? `<div class="mt-2 text-sm text-slate-700">Reason: "${esc(m.body)}"</div>` : ''}
+        <div class="text-[11px] text-slate-400 mt-2">${time(m.created_at)}${tick}</div></div></div>`;
+    }
     if (m.kind === 'gift' || m.kind === 'badge') {
       const isGift = m.kind === 'gift';
       return `<div class="flex justify-center my-3"><div class="w-full max-w-xs rounded-3xl p-4 text-center shadow-sm border-2 ${isGift ? 'bg-gradient-to-br from-amber-50 to-pink-50 border-amber-200' : 'bg-gradient-to-br from-indigo-50 to-emerald-50 border-indigo-200'}">

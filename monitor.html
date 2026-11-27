@@ -11,12 +11,12 @@
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
-<script src="config.js?v=202611272002"></script>
-<script src="avatar.js?v=202611272002"></script>
-<script src="app-data.js?v=202611272002"></script>
-<script src="app-data-phase2.js?v=202611272002"></script>
-<script src="db.js?v=202611272002"></script>
-<script src="messages.js?v=202611272002"></script>
+<script src="config.js?v=202611272041"></script>
+<script src="avatar.js?v=202611272041"></script>
+<script src="app-data.js?v=202611272041"></script>
+<script src="app-data-phase2.js?v=202611272041"></script>
+<script src="db.js?v=202611272041"></script>
+<script src="messages.js?v=202611272041"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; min-height: 100vh; }
   .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -236,7 +236,7 @@ async function startChat() {
   fab.onclick = () => { chatOpen ? closeChat() : openChat(); }; document.body.appendChild(fab); fabBadge();
   Chat.subscribe((type, m) => {
     if (type === 'INSERT' && m.sender_id !== DB.me().id) { if (chatOpen) Chat.markRead([m.id]); else toast(`💌 ${m.sender_name}: ${m.kind === 'text' ? String(m.body).slice(0, 50) : m.kind === 'gift' ? 'sent a gift' : 'gave a badge'}`); }
-    if (type === 'INSERT' && m.kind === 'gift') renderDash();
+    if (type === 'INSERT' && (m.kind === 'gift' || m.kind === 'deduct')) renderDash();
     drawThread(); fabBadge();
   });
 }
@@ -247,7 +247,7 @@ function openChat() {
   const j = Object.values(Chat.family()).find(f => f.role === 'student');
   p.innerHTML = `<div class="flex items-center gap-3 p-4 bg-white border-b">${j ? Avatar.html(j.avatar, 40) : ''}<div class="flex-1"><div class="font-extrabold">Family chat</div><div class="text-xs text-slate-500">Joury, Mom & Dad</div></div><button id="chatX" class="text-2xl px-2">✕</button></div>
     <div id="mthread" class="flex-1 overflow-y-auto px-3 py-2"></div>
-    <div class="bg-white border-t p-3"><div class="flex gap-1 mb-2">${[['text', '💬 Message'], ['gift', '🎁 Gift'], ['badge', '🏅 Badge']].map(([k, l]) => `<button data-tab="${k}" class="flex-1 py-2 rounded-xl text-sm font-bold ${chatTab === k ? 'bg-indigo-600 text-white' : 'bg-slate-100'}">${l}</button>`).join('')}</div>
+    <div class="bg-white border-t p-3"><div class="flex gap-1 mb-2">${[['text', '💬 Message'], ['gift', '🎁 Gift'], ['badge', '🏅 Badge'], ['deduct', '➖ Deduct']].map(([k, l]) => `<button data-tab="${k}" class="flex-1 py-2 rounded-xl text-sm font-bold ${chatTab === k ? 'bg-indigo-600 text-white' : 'bg-slate-100'}">${l}</button>`).join('')}</div>
     <form id="chatF" class="flex flex-col gap-2">${composer()}</form></div>`;
   $('#chatX').onclick = closeChat;
   p.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { chatTab = b.dataset.tab; openChat(); });
@@ -257,6 +257,11 @@ function openChat() {
   drawThread(true); Chat.markRead(Chat.unread(DB.me().id).map(m => m.id)); fabBadge();
 }
 function composer() {
+  if (chatTab === 'deduct') { const bal = (rows.reduce((s, r) => s + (r.xp || 0), 0) + Chat.giftsTotal()) - wishes.filter(w => ['claimed', 'approved', 'delivered'].includes(w.status)).reduce((s, w) => s + (milestones.find(m => m.id === w.milestone_id)?.points || 0), 0);
+    return `<div class="flex items-center gap-2"><span class="text-3xl">➖</span><input name="pts" type="number" min="1" max="${Math.max(1, Math.min(5000, bal))}" step="1" required class="inp" placeholder="Points to take away"></div>
+    <input name="body" maxlength="500" required class="inp" placeholder="Reason (required), e.g. Skipped practice today">
+    <button class="btn bg-rose-600 text-white">Deduct points</button>
+    <div class="text-xs text-slate-500">Joury has <b>${bal}</b> points to spend. She sees the deduction and the reason in the chat.</div>`; }
   if (chatTab === 'gift') return `<div class="flex items-center gap-2"><span class="text-3xl">🎁</span><input name="pts" type="number" min="1" max="5000" step="1" required class="inp" placeholder="Points, e.g. 50"></div>
     <input name="body" maxlength="500" class="inp" placeholder="Note, e.g. For working so hard today!"><button class="btn bg-amber-500 text-white">Send gift</button>
     <div class="text-xs text-slate-500">Gift points are added to Joury's wishlist balance straight away.</div>`;
@@ -268,10 +273,11 @@ function composer() {
 }
 async function sendChat(e) {
   e.preventDefault(); const f = new FormData(e.target), body = String(f.get('body') || '').trim() || null;
-  const row = chatTab === 'gift' ? { kind: 'gift', gift_points: +f.get('pts'), body } : chatTab === 'badge' ? { kind: 'badge', badge: { icon: Chat.BADGES[badgePick][0], title: String(f.get('title')).trim() }, body } : { kind: 'text', body };
+  const row = chatTab === 'deduct' ? { kind: 'deduct', gift_points: -Math.abs(+f.get('pts')), body } : chatTab === 'gift' ? { kind: 'gift', gift_points: +f.get('pts'), body } : chatTab === 'badge' ? { kind: 'badge', badge: { icon: Chat.BADGES[badgePick][0], title: String(f.get('title')).trim() }, body } : { kind: 'text', body };
   if (chatTab === 'gift' && !confirm(`Send Joury ${row.gift_points} gift points?`)) return;
+  if (chatTab === 'deduct' && !confirm(`Take ${-row.gift_points} points away from Joury?\nReason: ${body}`)) return;
   const err = await Chat.send(row); if (err) return alert(err.message);
-  e.target.reset(); if (chatTab !== 'text') { chatTab = 'text'; openChat(); toast(row.kind === 'gift' ? 'Gift sent 🎁' : 'Badge awarded 🏅'); }
+  e.target.reset(); if (chatTab !== 'text') { chatTab = 'text'; openChat(); toast(row.kind === 'gift' ? 'Gift sent 🎁' : row.kind === 'deduct' ? 'Points deducted' : 'Badge awarded 🏅'); }
 }
 function drawThread(force) { const t = $('#mthread'); if (!t) return; const atBottom = force || t.scrollHeight - t.scrollTop - t.clientHeight < 80; t.innerHTML = Chat.thread(DB.me().id); if (atBottom) t.scrollTop = t.scrollHeight; }
 function closeChat() { chatOpen = false; $('#chatPanel')?.remove(); }
@@ -321,7 +327,7 @@ function rewardsPanel() {
   <div class="card p-5 md:col-span-3"><h3 class="font-extrabold mb-2">Joury's wishlist</h3><div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-2">Wish</th><th class="pr-2">Price</th><th class="pr-2">Milestone</th><th class="pr-2">Status</th><th></th></tr></thead><tbody>
     ${wishes.map(w => `<tr class="border-b border-slate-100"><td class="py-2 pr-2">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</td><td class="pr-2 whitespace-nowrap">${Number(w.price_egp)} EGP</td><td class="pr-2">${['pending', 'wished'].includes(w.status) ? goalPicker(w) : esc(w.milestone_id ? msTitle(w.milestone_id) : '—')}</td><td class="pr-2"><span class="px-2 py-0.5 rounded text-xs font-bold ${badge[w.status]}">${w.status.toUpperCase()}</span>${w.updated_by && !['pending', 'wished', 'claimed'].includes(w.status) ? `<div class="text-xs text-slate-400 mt-0.5 flex items-center gap-1">by ${(() => { const f = family.find(x => x.display_name === w.updated_by); return f ? Avatar.html(f.avatar, 16) : ''; })()} ${esc(w.updated_by)}</div>` : ''}</td>
       <td class="whitespace-nowrap text-right">${w.status === 'pending' ? `<button data-wish="${w.id}" data-to="rejected" class="text-xs font-bold text-rose-600 px-2 py-1">Reject</button>` : w.status === 'claimed' ? `<button data-wish="${w.id}" data-to="approved" class="text-xs font-bold text-emerald-600 px-2 py-1">Approve</button><button data-wish="${w.id}" data-to="rejected" class="text-xs font-bold text-rose-600 px-2 py-1">Reject</button>` : w.status === 'approved' ? `<button data-wish="${w.id}" data-to="delivered" class="text-xs font-bold text-indigo-600 px-2 py-1">Mark delivered</button>` : w.status === 'rejected' ? `<button data-wish="${w.id}" data-to="${w.milestone_id ? 'wished' : 'pending'}" class="text-xs font-bold text-slate-500 px-2 py-1">Reopen</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">No wishes yet</td></tr>'}
-  </tbody></table></div><div class="text-xs text-slate-500 mt-2">Points are deducted when she claims. Rejecting returns her points.</div></div></div>`;
+  </tbody></table></div><div class="text-xs text-slate-500 mt-2">Points are deducted when she claims. Rejecting returns her points. To take points away, use 💬 chat → ➖ Deduct.</div></div></div>`;
 }
 function wireRewards() {
   const f = $('#msF'); if (!f) return;
