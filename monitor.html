@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
+<script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
 <script src="config.js"></script>
 <script src="app-data.js"></script>
 <script src="app-data-phase2.js"></script>
@@ -39,16 +40,43 @@ let rows = [], control = null, customQs = [], live = false, milestones = [], wis
 // ---------- auth ----------
 async function boot() {
   if (!DB.configured) { rows = localRows(); control = (JSON.parse(localStorage.getItem('joury_math_y6_t1_v1') || '{}')).control; return renderDash(); }
+  if (/type=(invite|recovery)/.test(window.__authHash || '') || /error_description=/.test(window.__authHash || '')) {
+    const h = new URLSearchParams(window.__authHash.slice(1)); window.__authHash = '';
+    if (h.get('error_description')) return renderLogin('Link problem: ' + h.get('error_description').replace(/\+/g, ' ') + '. Ask Dad to send a new invite.');
+    for (let i = 0; i < 20; i++) { const { data } = await sb.auth.getSession(); if (data.session) return renderSetPassword(h.get('type') === 'invite'); await new Promise(r => setTimeout(r, 250)); }
+    return renderLogin('This link has expired. Ask for a new invite or password reset.');
+  }
   const me = await DB.whoami();
   if (!me) return renderLogin();
   if (me.role !== 'parent') { await DB.signOut(); return renderLogin(`"${me.name}" is not a parent account.`); }
   await loadAll(); renderDash(); subscribe(); setInterval(loadAll.bind(null, true), 60000);
 }
 function localRows() { try { return (JSON.parse(localStorage.getItem('joury_math_y6_t1_v1')) || {}).log?.slice().reverse() || []; } catch { return []; } }
+function renderSetPassword(isInvite, err) {
+  const email = '';
+  $('#root').innerHTML = `<div class="max-w-sm mx-auto mt-24 card p-6"><div class="text-4xl">🔑</div><h1 class="text-xl font-extrabold mt-2">${isInvite ? 'Welcome! Choose your password' : 'Choose a new password'}</h1><p class="text-sm text-slate-500 mb-4">You'll use your email and this password to open the monitor.</p>
+  <form id="setpw" method="post" action="#" class="flex flex-col gap-3"><input id="pwEmail" class="inp" type="email" name="email" autocomplete="username" readonly>
+  <input class="inp" type="password" name="pw" placeholder="New password (8+ characters)" minlength="8" required autocomplete="new-password"><input class="inp" type="password" name="pw2" placeholder="Repeat password" required autocomplete="new-password">
+  ${err ? `<div class="text-sm text-rose-600">${esc(err)}</div>` : ''}<button class="btn bg-indigo-600 text-white">Save password</button></form></div>`;
+  sb.auth.getUser().then(({ data }) => { if (data.user) $('#pwEmail').value = data.user.email; });
+  $('#setpw').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    if (f.get('pw') !== f.get('pw2')) return renderSetPassword(isInvite, 'The two passwords are different.');
+    const { error } = await sb.auth.updateUser({ password: f.get('pw') }); if (error) return renderSetPassword(isInvite, error.message);
+    try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: $('#pwEmail').value, password: f.get('pw') })); } catch {}
+    history.replaceState(null, '', location.pathname); boot();
+  };
+}
 function renderLogin(err) {
   $('#root').innerHTML = `<div class="max-w-sm mx-auto mt-24 card p-6"><div class="text-4xl">📊</div><h1 class="text-xl font-extrabold mt-2">Parent Monitor</h1><p class="text-sm text-slate-500 mb-4">Sign in with your parent account (Dad or Mom).</p>
   <form id="login" method="post" action="#" class="flex flex-col gap-3"><input class="inp" type="email" name="email" placeholder="Email" required autocomplete="username"><input class="inp" type="password" name="password" placeholder="Password" required autocomplete="current-password">
-  ${err ? `<div class="text-sm text-rose-600">${esc(err)}</div>` : ''}<button class="btn bg-indigo-600 text-white">Sign in</button></form></div>`;
+  ${err ? `<div class="text-sm text-rose-600">${esc(err)}</div>` : ''}<button class="btn bg-indigo-600 text-white">Sign in</button></form>
+  <button id="forgot" type="button" class="text-sm text-indigo-600 font-semibold mt-3">Forgot password?</button></div>`;
+  $('#forgot').onclick = async () => {
+    const email = $('#login [name=email]').value.trim(); if (!email) return renderLogin('Type your email first, then tap "Forgot password?".');
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    renderLogin(error ? error.message : 'If that email has an account, a reset link is on its way. 📧');
+  };
   $('#login').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target), r = await DB.signIn(f.get('email'), f.get('password'));
     if (r.error) return renderLogin(r.error);
