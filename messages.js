@@ -6,7 +6,7 @@
     ['🎯', 'Bullseye'], ['📚', 'Hard Worker'], ['👑', 'Queen of Numbers'], ['🔥', 'On Fire'], ['🦄', 'Magical Mind'],
     ['💎', 'Diamond Effort'], ['🌈', 'Big Improvement'],
   ];
-  const STICKERS = ['❤️', '😊', '👍', '🙏', '🎉', '😂', '🥰', '😴', '🤔', '💪'];
+  const STICKERS = ['🐮', '🐄', '❤️', '😊', '👍', '🙏', '🎉', '😂', '🥰', '😴', '🤔', '💪'];
   let cache = [], family = {};
 
   const time = (t) => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return today ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };

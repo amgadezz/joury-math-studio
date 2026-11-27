@@ -11,12 +11,12 @@
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
-<script src="config.js?v=202611271939"></script>
-<script src="avatar.js?v=202611271939"></script>
-<script src="app-data.js?v=202611271939"></script>
-<script src="app-data-phase2.js?v=202611271939"></script>
-<script src="db.js?v=202611271939"></script>
-<script src="messages.js?v=202611271939"></script>
+<script src="config.js?v=202611271948"></script>
+<script src="avatar.js?v=202611271948"></script>
+<script src="app-data.js?v=202611271948"></script>
+<script src="app-data-phase2.js?v=202611271948"></script>
+<script src="db.js?v=202611271948"></script>
+<script src="messages.js?v=202611271948"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; }
   .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -236,6 +236,7 @@ function openChat() {
   p.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { chatTab = b.dataset.tab; openChat(); });
   p.querySelectorAll('[data-bp]').forEach(b => b.onclick = () => { badgePick = +b.dataset.bp; p.querySelectorAll('[data-bp]').forEach(x => x.classList.toggle('ring-4', x === b)); const t = $('#chatF [name=title]'); if (t) t.value = Chat.BADGES[badgePick][1]; });
   $('#chatF').onsubmit = sendChat;
+  p.querySelectorAll('[data-stk]').forEach(b => b.onclick = async () => { const err = await Chat.send({ kind: 'text', body: b.dataset.stk }); if (err) alert(err.message); });
   drawThread(true); Chat.markRead(Chat.unread(DB.me().id).map(m => m.id)); fabBadge();
 }
 function composer() {
@@ -245,7 +246,8 @@ function composer() {
   if (chatTab === 'badge') return `<div class="grid grid-cols-6 gap-1.5">${Chat.BADGES.map(([i, t], k) => `<button type="button" data-bp="${k}" title="${esc(t)}" class="text-2xl aspect-square rounded-xl bg-slate-100 ring-indigo-500 ${k === badgePick ? 'ring-4' : ''}">${i}</button>`).join('')}</div>
     <input name="title" maxlength="40" required class="inp" value="${esc(Chat.BADGES[badgePick][1])}" placeholder="Badge title">
     <input name="body" maxlength="500" class="inp" placeholder="Note, e.g. You finished all of Rounding!"><button class="btn bg-indigo-600 text-white">Award badge</button>`;
-  return `<div class="flex gap-2"><input name="body" maxlength="500" required autocomplete="off" class="inp" placeholder="Message to Joury…"><button class="btn bg-indigo-600 text-white">Send</button></div>`;
+  return `<div class="flex gap-1.5 overflow-x-auto pb-1">${Chat.STICKERS.map(s => `<button type="button" data-stk="${s}" class="text-2xl w-11 h-11 shrink-0 rounded-xl bg-slate-100 hover:bg-indigo-100" title="Send ${s}">${s}</button>`).join('')}</div>
+    <div class="flex gap-2"><input name="body" maxlength="500" required autocomplete="off" class="inp" placeholder="Message to Joury…"><button class="btn bg-indigo-600 text-white">Send</button></div>`;
 }
 async function sendChat(e) {
   e.preventDefault(); const f = new FormData(e.target), body = String(f.get('body') || '').trim() || null;
