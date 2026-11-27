@@ -77,7 +77,8 @@ async function pullCloud() {
     if (view.name === 'home') render();
   } catch { setSync('offline'); }
 }
-async function loadRewards() { try { const r = await DB.getRewards(); if (r) RW = r; } catch {} if (view.name === 'rewards' || view.name === 'home') render(); }
+let RWerr = false;
+async function loadRewards() { try { const r = await DB.getRewards(); if (r) { RW = r; RWerr = false; } else RWerr = true; } catch { RWerr = true; } if (view.name === 'rewards' || view.name === 'home') render(); }
 const SPENT = ['claimed', 'approved', 'delivered'];
 function points() {
   const earned = RW && RW.earned != null ? Math.max(RW.earned, 0) : S.xp;
@@ -198,7 +199,7 @@ const inputCls = 'mt-1 w-full border-2 border-slate-200 rounded-xl px-3 text-bas
 function rewardsView() {
   const back = `<div class="py-4 flex items-center justify-between"><button data-go="home" class="btn px-4 bg-white card">← Back</button>${syncPill()}</div>`;
   if (!DB.configured) return back + `<div class="card p-6 text-center text-slate-500">The wishlist needs the cloud connection.</div>`;
-  if (!RW) return back + `<div class="card p-6 text-center text-slate-500">Loading your wishlist… (needs internet)</div>`;
+  if (!RW) return back + `<div class="card p-6 text-center text-slate-500">${RWerr ? 'The wishlist is not ready yet — ask your parent to finish setting it up. 🛠️' : 'Loading your wishlist… (needs internet)'}</div>`;
   const P = points(), ms = RW.milestones;
   return back + `<div class="card p-5 mb-4 text-center bg-gradient-to-br from-pink-50 to-amber-50"><div class="text-5xl">🎁</div><h1 class="text-2xl font-extrabold mt-1">My Wishlist</h1>
     <div class="text-4xl font-extrabold text-pink-600 mt-2">⭐ ${P.balance}</div><div class="text-sm text-slate-500">points to spend · ${P.earned} earned in total</div>
