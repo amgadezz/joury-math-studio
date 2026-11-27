@@ -71,3 +71,9 @@ The AI function tries every service, then every key, then every model, until one
 - `OPENROUTER_API_KEY`: one or more https://openrouter.ai keys, comma-separated. These use free `:free` vision models (Gemma 4, Nemotron VL, `openrouter/free`).
 - Optional: `AI_ORDER` (default `gemini,openrouter`), `GEMINI_MODELS`, `OPENROUTER_MODELS`.
 Each review card shows which AI made the question.
+
+## 📸 Ask for help (Joury → AI → parent approval)
+- **Joury:** Home → **📸 Ask for help** → photograph a problem (plus an optional note) → **Send to Mom & Dad**. The AI writes out the problem, picks the **chapter, lesson and level**, and solves it with steps and a diagram.
+- **Parents** are notified by a chat message from Joury, a live alert on the monitor, a pink card on **📊 Overview**, and a count on the **📷 Problems** tab. Check the AI's answer, edit it, then **✓ Approve: show Joury**, or **💬 I'll explain myself** with a note. **🔄 Ask AI again** re-solves the problem, and **🔁 More practice like this** makes similar practice questions, which go to the review list.
+- **Joury cannot see an answer until a parent approves it.** Answers are stored in `problem_solutions`, and her account can only read approved rows.
+- Counted and grouped by chapter and level on both pages.

@@ -147,17 +147,23 @@ function parseQuestions(text: string): Q[] {
   return [];
 }
 
-type Kind = "questions" | "visual";
+type Kind = "questions" | "visual" | "solve";
 type Try = { ok: true; data: any; by: string } | { ok: false; status: number; error: string };
 const VIS_PROPS = { visual: { type: "string" } };
+const SOLVE_PROPS = {
+  problem: { type: "string" }, chapter: { type: "string" }, lesson: { type: "integer" }, difficulty: { type: "integer" },
+  answer: { type: "string" }, steps: { type: "array", items: { type: "string" } }, visual: { type: "string" },
+};
 const schemaFor = (kind: Kind, gemini: boolean): any => {
   if (kind === "questions") return gemini ? GEMINI_SCHEMA : OR_SCHEMA;
+  if (kind === "solve") { const s = { type: "object", properties: SOLVE_PROPS, required: Object.keys(SOLVE_PROPS), ...(gemini ? {} : { additionalProperties: false }) }; return gemini ? up(s) : s; }
   const s = { type: "object", properties: VIS_PROPS, required: ["visual"], ...(gemini ? {} : { additionalProperties: false }) };
   return gemini ? up(s) : s;
 };
 // read the model's reply for the requested kind
 function readReply(kind: Kind, text: string): any {
   if (kind === "questions") { const qs = parseQuestions(text); return qs.length ? qs : null; }
+  if (kind === "solve") { const t2 = text.replace(/```(?:json)?/gi, "").trim(), a2 = t2.indexOf("{"), b2 = t2.lastIndexOf("}"); try { const o = JSON.parse(a2 >= 0 && b2 > a2 ? t2.slice(a2, b2 + 1) : t2); return o && o.answer ? o : null; } catch { return null; } }
   const t = text.replace(/```(?:json)?/gi, "").trim(), a = t.indexOf("{"), b = t.lastIndexOf("}");
   try { const o = JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t); return o?.visual ?? (o?.type ? o : null); } catch { return null; }
 }
@@ -184,7 +190,7 @@ async function tryOpenRouter(key: string, model: string, prompt: string, b64: st
     body: JSON.stringify({
       model, temperature: 0.4,
       messages: [{ role: "user", content: [
-        { type: "text", text: prompt + (kind === "visual" ? '\nReply with ONLY a JSON object: {"visual":"<the diagram JSON as a string>"}' : '\nReply with ONLY a JSON object: {"questions":[{"chapter":"","lesson":0,"difficulty":1,"type":"input","prompt":"","answer":"","options":[],"steps":["","",""],"visual":""}]}') },
+        { type: "text", text: prompt + (kind === "solve" ? '\nReply with ONLY a JSON object: {"problem":"","chapter":"","lesson":0,"difficulty":1,"answer":"","steps":["",""],"visual":""}' : kind === "visual" ? '\nReply with ONLY a JSON object: {"visual":"<the diagram JSON as a string>"}' : '\nReply with ONLY a JSON object: {"questions":[{"chapter":"","lesson":0,"difficulty":1,"type":"input","prompt":"","answer":"","options":[],"steps":["","",""],"visual":""}]}') },
         ...(b64 ? [{ type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}` } }] : []),
       ] }],
       ...(strict ? { response_format: { type: "json_schema", json_schema: { name: kind, strict: true, schema: schemaFor(kind, false) } } } : {}),
@@ -248,10 +254,48 @@ Deno.serve(async (req) => {
     auth: { persistSession: false },
   });
   const { data: role } = await sb.rpc("app_role");
-  if (role !== "parent") return json({ error: "Parents only" }, 403);
-
   let body: { photo_id?: number; chapters?: Chapter[] };
   try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
+  const mode = (body as any).mode;
+  if (!(role === "parent" || (role === "student" && mode === "solve"))) return json({ error: role ? "Not allowed" : "Parents only" }, 403);
+
+  // ----- mode "solve": Joury's "Ask for help" photo → transcribe, classify, solve. Saved as PENDING for a parent to check.
+  // The answer is never returned to the caller; Joury can only read it after a parent approves (enforced by RLS).
+  if (mode === "solve") {
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceKey) return json({ error: "Server is missing SUPABASE_SERVICE_ROLE_KEY" }, 500);
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey, { auth: { persistSession: false } });
+    const pid = Number((body as any).photo_id);
+    const { data: photo } = await sb.from("problem_images").select("*").eq("id", pid).maybeSingle();   // caller must be able to see it
+    if (!photo || photo.source !== "student") return json({ error: "Problem not found" }, 404);
+    const chs: Chapter[] = ((body as any).chapters ?? []).filter((c: Chapter) => c && typeof c.id === "string" && Array.isArray(c.lessons)).slice(0, 40);
+    if (!chs.length) return json({ error: "chapters are required" }, 400);
+    const sfail = async (msg: string, status = 500) => { await admin.from("problem_images").update({ ai_status: "error", ai_error: msg.slice(0, 300) }).eq("id", pid); return json({ error: msg }, status); };
+    await admin.from("problem_images").update({ ai_status: "processing", ai_error: null }).eq("id", pid);
+    const f = await admin.storage.from("problems").download(photo.path);
+    if (f.error || !f.data) return sfail("Could not read the photo");
+    const img = encodeBase64(new Uint8Array(await f.data.arrayBuffer()));
+    const list2 = chs.map((c) => `${c.id} "${c.title}": ${c.lessons.map((l, i) => `${i}=${l}`).join("; ")}`).join("\n");
+    const sprompt = `You are a kind Cambridge Primary Mathematics Year 6 teacher helping an 11-year-old girl with a homework problem she photographed.
+1. problem: write out the problem from the photo exactly, in clear text (if there are several, take the first complete one).
+2. chapter + lesson: which chapter id and lesson number (integer from that chapter's list) the problem practises.
+3. difficulty: 1 = easy (one step), 2 = medium (two steps), 3 = challenge (several steps or a word problem).
+4. Solve it carefully and double-check by calculation. answer: the final answer, short (a number like 48 or 0.75, a fraction like 3/4, a word, or a short phrase with units if needed).
+5. steps: 3 to 5 short, friendly steps that teach HOW to solve it (method first, then working, then the answer). British English.
+6. visual: one diagram that helps explain the SOLUTION (it may show the answer here).
+${VISUAL_GUIDE.replace('- visual: a JSON string for ONE helpful diagram (or "" if none helps).', '- visual: a JSON string for ONE helpful diagram (or "" if none helps).').replace('  * It must NOT reveal the final answer (write "?" where the answer would be). Never write the answer word in the label.\n', '')}
+Chapters:\n${list2}`;
+    const g = await generate(sprompt, img, "solve", (d) => d && typeof d.answer === "string" && d.answer.trim() !== "");
+    if ("error" in g) return sfail(g.error, g.status);
+    const d = g.data, ids2 = new Map(chs.map((c) => [c.id, c])), c = ids2.get(d.chapter) ?? null;
+    const lesson = c && Number.isInteger(d.lesson) && d.lesson >= 0 && d.lesson < c.lessons.length ? d.lesson : 0;
+    const difficulty = Number.isInteger(d.difficulty) && d.difficulty >= 1 && d.difficulty <= 3 ? d.difficulty : 2;
+    const steps = (Array.isArray(d.steps) ? d.steps : []).map((x: unknown) => str(x, 220)).filter(Boolean).slice(0, 5);
+    const up1 = await admin.from("problem_solutions").upsert({ photo_id: pid, answer: str(d.answer, 120), steps, visual: cleanVisual(d.visual), status: "pending", made_by: g.by.slice(0, 80) });
+    if (up1.error) return sfail("Could not save the solution: " + up1.error.message);
+    await admin.from("problem_images").update({ ai_status: "done", ai_error: null, chapter: c?.id ?? null, lesson: c ? lesson : null, difficulty, problem_text: str(d.problem, 600) || null, help_status: "waiting" }).eq("id", pid);
+    return json({ ok: true, chapter: c?.id ?? null, difficulty });   // no answer in the reply
+  }
   // ----- mode "visual": add or replace the diagram of ONE question (text only, no photo) -----
   if ((body as any).mode === "visual") {
     const qid = Number((body as any).question_id), avoid = String((body as any).avoid ?? "").slice(0, 20);

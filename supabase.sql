@@ -114,6 +114,25 @@ create table if not exists problem_images (
 create index if not exists problem_images_created_idx on problem_images (created_at desc);
 alter table problem_images add column if not exists ai_status text not null default 'none' check (ai_status in ('none', 'processing', 'done', 'error'));
 alter table problem_images add column if not exists ai_error text;
+-- Joury can also send problems ("Ask for help"); the AI solves them and a parent approves before she sees the answer
+alter table problem_images add column if not exists source text not null default 'parent' check (source in ('parent', 'student'));
+alter table problem_images add column if not exists difficulty int check (difficulty between 1 and 3);
+alter table problem_images add column if not exists help_status text not null default 'none' check (help_status in ('none', 'waiting', 'answered', 'declined'));
+alter table problem_images add column if not exists help_note text;
+alter table problem_images add column if not exists problem_text text;     -- the AI's transcription of the problem (safe for Joury to see)
+
+-- the ANSWER lives in its own table: Joury can read a row only once a parent has approved it
+create table if not exists problem_solutions (
+  photo_id bigint primary key references problem_images(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  answer text,
+  steps text[],
+  visual jsonb,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  made_by text,
+  reviewed_by text
+);
 
 -- parent-added questions: manual ones are approved straight away; AI ones from photos wait for a parent's review
 alter table custom_questions add column if not exists source text not null default 'parent' check (source in ('parent', 'photo-ai'));
@@ -303,7 +322,36 @@ alter table problem_images enable row level security;
 drop policy if exists "rbac problems parent" on problem_images;
 create policy "rbac problems parent" on problem_images for all to authenticated using (public.app_role() = 'parent') with check (public.app_role() = 'parent');
 create or replace function problem_images_stamp() returns trigger language plpgsql security definer set search_path = public as $$
-begin new.uploaded_by := public.app_name(); return new; end $$;
+begin
+  new.uploaded_by := public.app_name();
+  if public.app_role() = 'student' then
+    new.source := 'student'; new.help_status := 'waiting'; new.status := 'new'; new.ai_status := 'none';
+    if new.path not like 'student/%' then raise exception 'Bad path'; end if;
+  end if;
+  return new;
+end $$;
+-- Joury may add her own problems and see them (not other photos); parents keep full access
+drop policy if exists "rbac problems student add" on problem_images;
+create policy "rbac problems student add" on problem_images for insert to authenticated with check (public.app_role() = 'student' and path like 'student/%');
+drop policy if exists "rbac problems student read" on problem_images;
+create policy "rbac problems student read" on problem_images for select to authenticated using (public.app_role() = 'student' and source = 'student');
+
+-- solutions: parents do everything; Joury sees APPROVED answers only
+alter table problem_solutions enable row level security;
+drop policy if exists "rbac solutions parent" on problem_solutions;
+create policy "rbac solutions parent" on problem_solutions for all to authenticated using (public.app_role() = 'parent') with check (public.app_role() = 'parent');
+drop policy if exists "rbac solutions student read" on problem_solutions;
+create policy "rbac solutions student read" on problem_solutions for select to authenticated using (public.app_role() = 'student' and status = 'approved');
+-- keep the photo's help_status in step with the parent's decision (Joury can read help_status, never the pending answer)
+create or replace function problem_solutions_sync() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  new.updated_at := now();
+  if tg_op = 'UPDATE' and new.status is distinct from old.status then new.reviewed_by := coalesce(public.app_name(), new.reviewed_by); end if;
+  update problem_images set help_status = case new.status when 'approved' then 'answered' when 'rejected' then 'declined' else 'waiting' end where id = new.photo_id and source = 'student';
+  return new;
+end $$;
+drop trigger if exists problem_solutions_sync on problem_solutions;
+create trigger problem_solutions_sync before insert or update on problem_solutions for each row execute function problem_solutions_sync();
 drop trigger if exists problem_images_stamp on problem_images;
 create trigger problem_images_stamp before insert on problem_images for each row execute function problem_images_stamp();
 
@@ -314,6 +362,10 @@ drop policy if exists "problems parent read" on storage.objects;
 create policy "problems parent read" on storage.objects for select to authenticated using (bucket_id = 'problems' and public.app_role() = 'parent');
 drop policy if exists "problems parent upload" on storage.objects;
 create policy "problems parent upload" on storage.objects for insert to authenticated with check (bucket_id = 'problems' and public.app_role() = 'parent');
+drop policy if exists "problems student upload" on storage.objects;
+create policy "problems student upload" on storage.objects for insert to authenticated with check (bucket_id = 'problems' and public.app_role() = 'student' and name like 'student/%');
+drop policy if exists "problems student read" on storage.objects;
+create policy "problems student read" on storage.objects for select to authenticated using (bucket_id = 'problems' and public.app_role() = 'student' and name like 'student/%');
 drop policy if exists "problems parent delete" on storage.objects;
 create policy "problems parent delete" on storage.objects for delete to authenticated using (bucket_id = 'problems' and public.app_role() = 'parent');
 
@@ -321,6 +373,8 @@ create policy "problems parent delete" on storage.objects for delete to authenti
 do $$ begin alter publication supabase_realtime add table attempts; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table wishlist; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table messages; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table problem_images; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table problem_solutions; exception when duplicate_object then null; end $$;
 
 -- ============ STARTER MILESTONES ============
 insert into milestones (title, points, max_egp)
