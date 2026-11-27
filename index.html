@@ -63,7 +63,8 @@ const chStat = ch => S.stats[ch] || (S.stats[ch] = { a: 0, c: 0, lessons: {} });
 const pct = (c, a) => a ? Math.round(100 * c / a) : 0;
 const dueMistakes = () => S.mistakes.filter(m => m.due <= Date.now());
 const chapter = id => D.CHAPTERS.find(c => c.id === id);
-const mastered = ch => { const s = S.stats[ch]; return s && s.a >= 10 && pct(s.c, s.a) >= 80; };
+const prog = ch => D.chapterProgress(ch, S.stats[ch]?.lessons, (S.custom || []).filter(q => q.chapter === ch).map(q => q.lesson));
+const mastered = ch => { const P = prog(ch); return P.progress >= 100 && P.accuracy >= 80; };
 
 // ---------- cloud ----------
 async function pullCloud() {
@@ -123,7 +124,7 @@ function buildPractice(ch, lesson) {
   const list = [], cq = customFor(ch).filter(q => lesson == null || q.lesson === lesson);
   shuffle(cq).slice(0, 3).forEach(q => list.push(q));
   const lessons = D.hasGenerator(ch) ? D.GEN[ch].map((f, i) => f ? i : -1).filter(i => i >= 0) : [], n = lessons.length;
-  for (let i = 0; list.length < 10 && n && (lesson == null || D.hasLesson(ch, lesson)); i++) { const q = D.generate(ch, lesson ?? lessons[i % n]); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); if (i > 60) break; }
+  for (let i = 0; list.length < 10 && n && (lesson == null || D.hasLesson(ch, lesson)); i++) { const q = D.generate(ch, lesson ?? lessons[i % n]); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); if (i > 400) break; }
   return shuffle(list);
 }
 function buildMock(n) {
@@ -155,12 +156,12 @@ function ring(n, goal) {
   return `<svg viewBox="0 0 80 80" width="84" height="84"><circle cx="40" cy="40" r="${r}" fill="none" stroke="#E0E7FF" stroke-width="9"/><circle cx="40" cy="40" r="${r}" fill="none" stroke="${p >= 1 ? '#10B981' : '#4F46E5'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="#1E293B">${p >= 1 ? '✓' : n + '/' + goal}</text></svg>`;
 }
 function chapterCard(c) {
-  const open = unlocked().includes(c.id) && playable(c.id), s = S.stats[c.id], m = s ? pct(s.c, s.a) : 0, focus = S.control?.focus_chapter === c.id;
+  const open = unlocked().includes(c.id) && playable(c.id), P = prog(c.id), m = P.progress, focus = S.control?.focus_chapter === c.id;
   return `<button ${open ? `data-chapter="${c.id}"` : 'disabled'} class="card p-4 text-left flex flex-col gap-2 ${open ? 'active:scale-[.98]' : 'opacity-50'} ${focus ? 'ring-2 ring-amber-400' : ''}">
     <div class="flex items-center justify-between"><span class="text-3xl">${c.icon}</span>${mastered(c.id) ? '<span title="Mastered">🏅</span>' : open ? '' : '<span>🔒</span>'}</div>
     <div class="text-xs font-semibold text-indigo-600">Chapter ${c.num}</div>
     <div class="font-bold leading-snug">${esc(c.title)}</div>
-    ${open ? `<div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${m >= 80 ? 'bg-emerald-500' : m >= 50 ? 'bg-amber-400' : 'bg-indigo-400'}" style="width:${s && s.a ? Math.max(m, 4) : 0}%"></div></div><div class="text-xs text-slate-500">${s && s.a ? m + '% · ' + s.a + ' done' : 'Not started'}</div>` : '<div class="text-xs text-slate-500">Coming soon</div>'}
+    ${open ? `<div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${m >= 100 ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${P.attempts ? Math.max(m, 3) : 0}%"></div></div><div class="text-xs text-slate-500">${P.attempts ? `<b>${m}% done</b> · ${P.completeLessons}/${P.available} lessons<br>${P.accuracy}% right first time` : 'Not started'}</div>` : '<div class="text-xs text-slate-500">Coming soon</div>'}
   </button>`;
 }
 
@@ -175,7 +176,7 @@ function checkMission() {
   return pts;
 }
 function homeView() {
-  const t1 = TERM1, ready = Math.round(t1.reduce((sum, id) => { const s = S.stats[id]; return sum + (s && s.a ? Math.min(100, pct(s.c, s.a) * Math.min(1, s.a / 10)) : 0); }, 0) / t1.length);
+  const t1 = TERM1, ready = Math.round(t1.reduce((sum, id) => sum + prog(id).progress, 0) / t1.length);
   const ctl = S.control, fc = ctl?.focus_chapter && chapter(ctl.focus_chapter), due = dueMistakes().length;
   const later = D.CHAPTERS.filter(c => !TERM1.includes(c.id));
   return `${header()}
@@ -244,15 +245,19 @@ function rewardsView() {
 }
 
 function chapterView(id) {
-  const c = chapter(id), s = chStat(id), n = D.hasGenerator(id) ? D.GEN[id].length : 0;
+  const c = chapter(id), P = prog(id), T = D.LESSON_TARGET;
   return `<div class="py-4"><button data-go="home" class="btn px-4 bg-white card">← Back</button></div>
   <div class="card p-5 mb-4"><div class="text-4xl">${c.icon}</div><div class="text-sm font-semibold text-indigo-600 mt-2">Chapter ${c.num}</div><h1 class="text-2xl font-extrabold">${esc(c.title)}</h1>
+  <div class="mt-3 h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${P.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${P.progress}%"></div></div>
+  <div class="flex justify-between text-sm text-slate-600 mt-1"><span><b>${P.progress}% done</b> · ${P.completeLessons}/${P.available} lessons complete</span><span>${P.accuracy == null ? '' : P.accuracy + '% accuracy'}</span></div>
+  <div class="text-xs text-slate-500 mt-1">Each lesson is complete after ${T} correct answers on the first try.</div>
   <button data-practice="${id}" class="btn w-full mt-4 bg-indigo-600 text-white text-lg">▶ Practise all lessons</button></div>
   <h2 class="font-extrabold mb-2">Lessons</h2>
-  <div class="flex flex-col gap-2">${c.lessons.map((l, i) => { const ls = s.lessons[i], m = ls ? pct(ls.c, ls.a) : null, ok = D.hasLesson(id, i) || customFor(id).some(q => q.lesson === i);
+  <div class="flex flex-col gap-2">${c.lessons.map((l, i) => { const L = P.lessons[i], m = L.a ? L.progress : null, ok = D.hasLesson(id, i) || customFor(id).some(q => q.lesson === i);
     return `<button ${ok ? `data-practice="${id}" data-lesson="${i}"` : 'disabled'} class="card p-4 flex items-center gap-3 text-left ${ok ? '' : 'opacity-50'}" style="min-height:60px">
       <span class="w-9 h-9 rounded-full grid place-items-center font-bold ${m == null ? 'bg-slate-100 text-slate-500' : m >= 80 ? 'bg-emerald-100 text-emerald-700' : m >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}">${i + 1}</span>
-      <span class="flex-1 font-semibold">${esc(l)}</span><span class="text-sm text-slate-500">${m == null ? (ok ? 'Start' : 'Soon') : m + '%'}</span></button>`; }).join('')}</div>`;
+      <span class="flex-1 min-w-0"><span class="block font-semibold">${esc(l)}</span>${L.a ? `<span class="block h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5"><span class="block h-full ${L.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-400'}" style="width:${L.progress}%"></span></span>` : ''}</span>
+      <span class="text-sm text-right text-slate-500 shrink-0">${!L.a ? (ok ? 'Start' : 'Soon') : L.progress >= 100 ? '<b class="text-emerald-600">✓ Done</b>' : `<b>${L.done}/${T}</b>`}${L.a ? `<span class="block text-xs">${L.accuracy}% right</span>` : ''}</span></button>`; }).join('')}</div>`;
 }
 
 function quizView() {

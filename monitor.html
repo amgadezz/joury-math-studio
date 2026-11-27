@@ -109,10 +109,13 @@ const heat = p => p >= 80 ? 'bg-emerald-500 text-white' : p >= 70 ? 'bg-emerald-
 function heatmap(A) {
   const unl = control?.unlocked || D.CHAPTERS.filter(c => c.term === 1).map(c => c.id);
   const list = D.CHAPTERS.filter(c => unl.includes(c.id) || A.by[c.id]);
-  return `<div class="flex flex-col gap-2">${list.map(c => { const s = A.by[c.id];
+  const T = D.LESSON_TARGET;
+  return `<div class="flex gap-4 text-xs text-slate-500 mb-3"><span><b>Done</b> = progress through all lessons (a lesson is complete at ${T} first-try correct)</span><span><b>Acc</b> = first-try accuracy</span></div>
+  <div class="flex flex-col gap-2">${list.map(c => { const s = A.by[c.id], P = D.chapterProgress(c.id, s?.lessons, customQs.filter(q => q.chapter === c.id && q.active).map(q => q.lesson));
     return `<div class="flex items-center gap-3"><div class="w-48 shrink-0 text-sm"><span class="font-bold">${c.icon} Ch ${c.num}</span> <span class="text-slate-500">${esc(c.title)}</span></div>
-      <div class="w-14 shrink-0 text-center text-sm font-bold rounded-lg py-1 ${s ? heat(pct(s.c, s.a)) : 'bg-slate-100 text-slate-400'}">${s ? pct(s.c, s.a) + '%' : '—'}</div>
-      <div class="flex flex-wrap gap-1">${c.lessons.map((l, i) => { const x = s?.lessons[i]; return `<span title="${esc(l)}${x ? ` — ${pct(x.c, x.a)}% of ${x.a}` : ' — not practised'}" class="text-xs px-2 py-1 rounded-md ${x ? heat(pct(x.c, x.a)) : 'bg-slate-100 text-slate-400'}">L${i + 1}${x ? ' ' + pct(x.c, x.a) + '%' : ''}</span>`; }).join('')}</div>
+      <div class="w-24 shrink-0"><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${P.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${P.progress}%"></div></div><div class="text-xs mt-0.5"><b>${P.progress}%</b> done</div></div>
+      <div class="w-14 shrink-0 text-center text-sm font-bold rounded-lg py-1 ${P.accuracy != null ? heat(P.accuracy) : 'bg-slate-100 text-slate-400'}" title="first-try accuracy">${P.accuracy != null ? P.accuracy + '%' : '—'}</div>
+      <div class="flex flex-wrap gap-1">${P.lessons.map(L => `<span title="${esc(L.name)} — ${L.a ? `${L.done}/${T} complete · ${L.accuracy}% accuracy (${L.a} tries)` : L.available ? 'not practised' : 'no questions yet'}" class="text-xs px-2 py-1 rounded-md ${L.a ? heat(L.accuracy) : L.available ? 'bg-slate-100 text-slate-500' : 'bg-slate-50 text-slate-300'}">L${L.i + 1}${L.a ? ` ${L.done}/${T}` : ''}</span>`).join('')}</div>
       <div class="ml-auto text-xs text-slate-400 shrink-0 hidden md:block">${s ? `${s.a} q · ${Math.round(s.t / s.a / 1000)}s avg · ${pct(s.hint, s.a)}% hints` : ''}</div></div>`; }).join('')}</div>`;
 }
 function logTable(newId) {

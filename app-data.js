@@ -621,6 +621,20 @@
   };
   function renderVisualSVG(v) { try { return v && R[v.type] ? R[v.type](v) : ''; } catch (e) { console.warn('visual fail', e); return ''; } }
 
-  window.MathStudioData = { CHAPTERS, KEYWORDS, GEN, R, generate, normalizeAnswer, checkAnswer, renderVisualSVG, hasGenerator: (id) => !!GEN[id], hasLesson: (id, i) => !!(GEN[id] && GEN[id][i]), fmt,
+  // Chapter progress = average lesson progress across ALL practisable lessons.
+  // A lesson is complete after LESSON_TARGET correct first-try answers. Accuracy is reported separately.
+  const LESSON_TARGET = 10;
+  function chapterProgress(chId, lessonStats, extraLessons) {
+    const ch = CHAPTERS.find((c) => c.id === chId); if (!ch) return null;
+    const st = lessonStats || {}, extra = extraLessons || [];
+    const lessons = ch.lessons.map((name, i) => {
+      const s = st[i] || { a: 0, c: 0 }, available = !!(GEN[chId] && GEN[chId][i]) || extra.includes(i) || s.a > 0;
+      return { i, name, available, a: s.a, c: s.c, done: Math.min(s.c, LESSON_TARGET), progress: Math.round((100 * Math.min(s.c, LESSON_TARGET)) / LESSON_TARGET), accuracy: s.a ? Math.round((100 * s.c) / s.a) : null };
+    });
+    const av = lessons.filter((l) => l.available), a = av.reduce((n, l) => n + l.a, 0), c = av.reduce((n, l) => n + l.c, 0);
+    return { lessons, available: av.length, progress: av.length ? Math.round(av.reduce((n, l) => n + l.progress, 0) / av.length) : 0, accuracy: a ? Math.round((100 * c) / a) : null, attempts: a, completeLessons: av.filter((l) => l.progress >= 100).length };
+  }
+
+  window.MathStudioData = { CHAPTERS, LESSON_TARGET, chapterProgress, KEYWORDS, GEN, R, generate, normalizeAnswer, checkAnswer, renderVisualSVG, hasGenerator: (id) => !!GEN[id], hasLesson: (id, i) => !!(GEN[id] && GEN[id][i]), fmt,
     _h: { ri, pick, shuffle, rd, fmt, uniq, opts, near, gcd, lcm, factors, isPrime, pv, svg, txt, esc, C, cap } };
 })();
