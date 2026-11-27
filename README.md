@@ -32,5 +32,6 @@ Open her app URL in Chrome, then **⋮ → Add to Home screen**. It opens full-s
 ## Rewards & wishlist
 Run `supabase-rewards.sql` once in the SQL Editor, the same way as `supabase.sql`. It creates four starter milestones (Bronze 500 pts/50 EGP, Silver 1000/100, Gold 2500/300, Diamond 5000/700), which you can change on the monitor.
 - Joury earns points as she practises (10 for right first time, 5 with a hint or 2nd try).
-- In 🎁 My Wishlist she picks a milestone and adds a wish: a name, an optional link and a price. **The price cannot exceed that milestone's EGP value.** The app checks this, and the database rejects it too.
+- In 🎁 My Wishlist she adds a wish: a name, an optional link and a price in EGP.
+- On the monitor you set its goal by picking a milestone. **Only milestones whose EGP value covers the price can be chosen.** The database enforces this, and only the parent can set or change a goal.
 - When she has enough points she taps **Claim**. You'll see it on the monitor, where you can Approve, Reject (her points come back) or Mark delivered.

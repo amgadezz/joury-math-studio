@@ -190,11 +190,11 @@ function rewardTeaser() {
   const p = next ? Math.min(100, Math.round(100 * P.balance / next.points)) : 100;
   return `<button data-go="rewards" class="w-full text-left card p-4 mb-6 border-2 border-pink-200 bg-gradient-to-r from-pink-50 to-amber-50">
     <div class="flex items-center gap-3"><span class="text-3xl">🎁</span><div class="flex-1"><div class="font-extrabold">My Wishlist</div>
-    <div class="text-sm text-slate-600">${wish ? `Saving for: <b>${esc(wish.title)}</b>` : 'Add something you wish for!'}</div></div><div class="text-right"><div class="font-extrabold text-pink-600">⭐ ${P.balance}</div><div class="text-xs text-slate-500">points</div></div></div>
+    <div class="text-sm text-slate-600">${wish ? `Saving for: <b>${esc(wish.title)}</b>` : RW?.wishes.some(w => w.status === 'pending') ? 'Waiting for your parent to set a goal ⏳' : 'Add something you wish for!'}</div></div><div class="text-right"><div class="font-extrabold text-pink-600">⭐ ${P.balance}</div><div class="text-xs text-slate-500">points</div></div></div>
     ${next ? `<div class="h-3 bg-white rounded-full overflow-hidden mt-3"><div class="h-full bg-gradient-to-r from-pink-400 to-amber-400" style="width:${p}%"></div></div><div class="text-xs text-slate-500 mt-1">${P.balance >= next.points ? `🎉 You can claim ${esc(next.title)}!` : `${next.points - P.balance} more points to ${esc(next.title)}`}</div>` : ''}</button>`;
 }
 
-const STATUS = { wished: ['Saving up', 'bg-slate-100 text-slate-600'], claimed: ['Waiting for parent ⏳', 'bg-amber-100 text-amber-700'], approved: ['Approved! 🎉', 'bg-emerald-100 text-emerald-700'], delivered: ['Received 🎁', 'bg-indigo-100 text-indigo-700'], rejected: ['Not this time', 'bg-rose-100 text-rose-700'] };
+const STATUS = { pending: ['Waiting for a goal ⏳', 'bg-amber-100 text-amber-700'], wished: ['Saving up', 'bg-slate-100 text-slate-600'], claimed: ['Waiting for parent ⏳', 'bg-amber-100 text-amber-700'], approved: ['Approved! 🎉', 'bg-emerald-100 text-emerald-700'], delivered: ['Received 🎁', 'bg-indigo-100 text-indigo-700'], rejected: ['Not this time', 'bg-rose-100 text-rose-700'] };
 const inputCls = 'mt-1 w-full border-2 border-slate-200 rounded-xl px-3 text-base font-medium';
 function rewardsView() {
   const back = `<div class="py-4 flex items-center justify-between"><button data-go="home" class="btn px-4 bg-white card">← Back</button>${syncPill()}</div>`;
@@ -208,14 +208,16 @@ function rewardsView() {
     return `<section class="card p-4 mb-3 ${can ? 'ring-2 ring-emerald-400' : ''}"><div class="flex items-center justify-between"><div><div class="font-extrabold text-lg">${esc(m.title)}</div><div class="text-sm text-slate-500">${m.points} points · gift up to <b>${m.max_egp} EGP</b></div></div><span class="text-2xl">${can ? '✨' : '🔒'}</span></div>
       <div class="h-3 bg-slate-100 rounded-full overflow-hidden mt-3"><div class="h-full ${can ? 'bg-emerald-500' : 'bg-gradient-to-r from-pink-400 to-amber-400'}" style="width:${p}%"></div></div><div class="text-xs text-slate-500 mt-1">${can ? 'You have enough points! 🎉' : `${m.points - P.balance} more points`}</div>
       ${ws.map(w => `<div class="flex items-center gap-2 mt-3 p-3 rounded-xl bg-slate-50"><div class="flex-1 min-w-0"><div class="font-bold truncate">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</div><div class="text-xs text-slate-500 mt-1">${Number(w.price_egp)} EGP · <span class="px-2 py-0.5 rounded-full ${STATUS[w.status][1]}">${STATUS[w.status][0]}</span>${w.parent_note ? ' · ' + esc(w.parent_note) : ''}</div></div>
-        ${w.status === 'wished' ? `${can ? `<button data-claim="${w.id}" class="btn px-3 bg-emerald-500 text-white text-sm">Claim 🎁</button>` : ''}<button data-unwish="${w.id}" class="px-3 py-3 text-slate-400" aria-label="Remove">✕</button>` : ''}</div>`).join('')}</section>`; }).join('') : '<div class="card p-5 text-center text-slate-500 mb-3">No rewards yet — ask your parent to add some!</div>'}
-  ${ms.length ? `<section class="card p-5 mt-4"><h2 class="font-extrabold text-lg mb-3">✨ Add a wish</h2><form id="wishForm" class="flex flex-col gap-3">
-    <label class="text-sm font-semibold">Which reward?<select name="m" class="${inputCls}" style="min-height:52px">${ms.map(m => `<option value="${m.id}">${esc(m.title)} — up to ${m.max_egp} EGP</option>`).join('')}</select></label>
+        ${w.status === 'wished' ? `${can ? `<button data-claim="${w.id}" class="btn px-3 bg-emerald-500 text-white text-sm">Claim 🎁</button>` : ''}<button data-unwish="${w.id}" class="px-3 py-3 text-slate-400" aria-label="Remove">✕</button>` : ''}</div>`).join('')}</section>`; }).join('') : ''}
+  ${(() => { const pend = RW.wishes.filter(w => !w.milestone_id && w.status !== 'rejected'), rej = RW.wishes.filter(w => !w.milestone_id && w.status === 'rejected');
+    return pend.length || rej.length ? `<section class="card p-4 mb-3 border-2 border-amber-200"><div class="font-extrabold text-lg">⏳ Waiting for a goal</div><div class="text-sm text-slate-500">Your parent will choose how many points each wish needs.</div>
+      ${pend.concat(rej).map(w => `<div class="flex items-center gap-2 mt-3 p-3 rounded-xl bg-slate-50"><div class="flex-1 min-w-0"><div class="font-bold truncate">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</div><div class="text-xs text-slate-500 mt-1">${Number(w.price_egp)} EGP · <span class="px-2 py-0.5 rounded-full ${STATUS[w.status][1]}">${STATUS[w.status][0]}</span>${w.parent_note ? ' · ' + esc(w.parent_note) : ''}</div></div>${w.status === 'pending' ? `<button data-unwish="${w.id}" class="px-3 py-3 text-slate-400" aria-label="Remove">✕</button>` : ''}</div>`).join('')}</section>` : ''; })()}
+  ${`<section class="card p-5 mt-4"><h2 class="font-extrabold text-lg mb-3">✨ Add a wish</h2><form id="wishForm" class="flex flex-col gap-3">
     <label class="text-sm font-semibold">What do you want?<input name="title" required maxlength="80" class="${inputCls}" style="min-height:52px" placeholder="e.g. Sketchbook"></label>
     <label class="text-sm font-semibold">Link (optional)<input name="url" type="url" inputmode="url" class="${inputCls}" style="min-height:52px" placeholder="https://..."></label>
     <label class="text-sm font-semibold">Price in EGP<input name="price" required inputmode="decimal" class="${inputCls}" style="min-height:52px" placeholder="e.g. 85"></label>
     <div id="wishErr" class="text-sm font-semibold text-rose-600"></div>
-    <button class="btn bg-pink-500 text-white text-lg">Add to my wishlist 💖</button></form></section>` : ''}`;
+    <button class="btn bg-pink-500 text-white text-lg">Add to my wishlist 💖</button></form></section>`}`;
 }
 
 function chapterView(id) {
@@ -358,16 +360,15 @@ document.addEventListener('submit', e => {
 });
 
 async function submitWish(form) {
-  const f = new FormData(form), err = $('#wishErr'), m = RW.milestones.find(x => x.id === +f.get('m'));
+  const f = new FormData(form), err = $('#wishErr');
   const price = parseFloat(String(f.get('price')).replace(/[^\d.]/g, '')), url = String(f.get('url') || '').trim(), title = String(f.get('title')).trim();
   if (!title) return (err.textContent = 'Write what you want 🙂');
   if (!(price > 0)) return (err.textContent = 'Write the price in EGP');
-  if (price > m.max_egp) return (err.textContent = `Too expensive for ${m.title}: it must be ${m.max_egp} EGP or less. Try a bigger reward!`);
   if (url && !/^https?:\/\//i.test(url)) return (err.textContent = 'The link must start with https://');
   err.textContent = '';
-  const e = await DB.addWish({ milestone_id: m.id, title, url: url || null, price_egp: price });
-  if (e) return (err.textContent = /more than/.test(e.message) ? e.message : 'Could not save — check your internet');
-  toast('Added to your wishlist 💖'); await loadRewards();
+  const e = await DB.addWish({ title, url: url || null, price_egp: price });
+  if (e) return (err.textContent = 'Could not save — check your internet');
+  form.reset(); toast('Added! Your parent will set the goal 💖'); await loadRewards();
 }
 
 render();

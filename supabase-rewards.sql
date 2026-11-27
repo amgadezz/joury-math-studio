@@ -12,11 +12,11 @@ create table if not exists milestones (
 create table if not exists wishlist (
   id bigint generated always as identity primary key,
   created_at timestamptz default now(),
-  milestone_id bigint not null references milestones(id) on delete cascade,
+  milestone_id bigint references milestones(id) on delete set null,   -- null = waiting for parent to set the goal
   title text not null check (char_length(title) between 1 and 80),
   url text check (url is null or url ~* '^https?://'),
   price_egp numeric(10,2) not null check (price_egp > 0),
-  status text not null default 'wished' check (status in ('wished','claimed','approved','delivered','rejected')),
+  status text not null default 'pending' check (status in ('pending','wished','claimed','approved','delivered','rejected')),
   parent_note text,
   updated_at timestamptz default now()
 );
@@ -25,9 +25,18 @@ create table if not exists wishlist (
 create or replace function wishlist_check_price() returns trigger language plpgsql as $$
 declare cap int;
 begin
-  select max_egp into cap from milestones where id = new.milestone_id;
-  if cap is null then raise exception 'Milestone not found'; end if;
-  if new.price_egp > cap then raise exception 'Price % EGP is more than this milestone allows (% EGP)', new.price_egp, cap; end if;
+  -- only the parent may set or change the milestone
+  if coalesce(auth.role(), 'anon') <> 'authenticated' then
+    if tg_op = 'INSERT' and new.milestone_id is not null then raise exception 'Only a parent can set the goal'; end if;
+    if tg_op = 'UPDATE' and (new.milestone_id is distinct from old.milestone_id or new.price_egp <> old.price_egp) then raise exception 'Only a parent can change the goal or price'; end if;
+  end if;
+  if new.milestone_id is null then
+    if new.status not in ('pending', 'rejected') then raise exception 'Set a milestone first'; end if;
+  else
+    select max_egp into cap from milestones where id = new.milestone_id;
+    if cap is null then raise exception 'Milestone not found'; end if;
+    if new.price_egp > cap then raise exception 'Price % EGP is more than this milestone allows (% EGP)', new.price_egp, cap; end if;
+  end if;
   new.updated_at := now();
   return new;
 end $$;
@@ -53,11 +62,11 @@ create policy "parent manages milestones" on milestones for all to authenticated
 drop policy if exists "anyone reads wishlist" on wishlist;
 create policy "anyone reads wishlist" on wishlist for select to anon, authenticated using (true);
 drop policy if exists "student adds wish" on wishlist;
-create policy "student adds wish" on wishlist for insert to anon with check (status = 'wished');
+create policy "student adds wish" on wishlist for insert to anon with check (status = 'pending' and milestone_id is null);
 drop policy if exists "student claims wish" on wishlist;
 create policy "student claims wish" on wishlist for update to anon using (status in ('wished','claimed')) with check (status in ('wished','claimed'));
 drop policy if exists "student removes wish" on wishlist;
-create policy "student removes wish" on wishlist for delete to anon using (status = 'wished');
+create policy "student removes wish" on wishlist for delete to anon using (status in ('pending','wished'));
 drop policy if exists "parent manages wishlist" on wishlist;
 create policy "parent manages wishlist" on wishlist for all to authenticated using (true) with check (true);
 
