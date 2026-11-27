@@ -212,8 +212,10 @@ function openAvatar() {
 // ---------- family chat (floating panel, independent of dashboard re-renders) ----------
 let chatOn = false, chatOpen = false, chatTab = 'text', badgePick = 0;
 async function startChat() {
-  try { await Chat.load(); chatOn = true; } catch (e) { console.warn('chat', e); return; }
-  const fab = document.createElement('button'); fab.id = 'chatFab'; fab.className = 'fixed bottom-5 right-5 z-40 w-16 h-16 rounded-full bg-indigo-600 text-white text-3xl shadow-xl grid place-items-center'; fab.setAttribute('aria-label', 'Family chat');
+  let failed = null;
+  try { await Chat.load(); chatOn = true; } catch (e) { console.warn('chat', e); failed = e; }
+  const fab = document.createElement('button');
+  if (failed) { fab.id = 'chatFab'; fab.className = 'fixed bottom-5 right-5 z-40 w-16 h-16 rounded-full bg-slate-400 text-white text-3xl shadow-xl grid place-items-center'; fab.textContent = '💬'; fab.onclick = () => alert(/messages/.test(failed.message || '') ? 'Chat is not set up yet: run the latest supabase.sql in Supabase → SQL Editor, then refresh.' : 'Chat could not load: ' + failed.message); document.body.appendChild(fab); return; } fab.id = 'chatFab'; fab.className = 'fixed bottom-5 right-5 z-40 w-16 h-16 rounded-full bg-indigo-600 text-white text-3xl shadow-xl grid place-items-center'; fab.setAttribute('aria-label', 'Family chat');
   fab.onclick = () => { chatOpen ? closeChat() : openChat(); }; document.body.appendChild(fab); fabBadge();
   Chat.subscribe((type, m) => {
     if (type === 'INSERT' && m.sender_id !== DB.me().id) { if (chatOpen) Chat.markRead([m.id]); else toast(`💌 ${m.sender_name}: ${m.kind === 'text' ? String(m.body).slice(0, 50) : m.kind === 'gift' ? 'sent a gift' : 'gave a badge'}`); }

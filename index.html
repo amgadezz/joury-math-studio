@@ -488,7 +488,7 @@ function refreshChatUI() {
 function markChatRead() { if (!chatReady) return; const ids = Chat.unread(DB.me()?.id).map(m => m.id); if (ids.length) Chat.markRead(ids); }
 async function sendMsg(body) {
   const e = await Chat.send({ kind: 'text', body });
-  if (e) return toast('Could not send — check your internet');
+  if (e) return toast(/messages|schema cache/i.test(e.message || '') ? 'Chat is not ready yet — ask your parent to finish setting it up 🛠️' : 'Could not send — check your internet');
   if (!chatSub) { await Chat.load(); refreshChatUI(); }
 }
 function chatCard() {
