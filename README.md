@@ -53,3 +53,14 @@ Open her app URL in Chrome, then **⋮ → Add to Home screen**. On her first lo
 Monitor → **📷 Problems**: photograph or upload workbook problems Joury finds hard, and optionally tag each one with a chapter, lesson and note.
 - Photos are resized on the device (max 1600 px) and stored in a **private** Supabase Storage bucket (`problems`). Only parent accounts can see them.
 - Filter by New/Used and by chapter. Open a photo to: **✏️ Make a question from this** (fills the chapter and lesson in Controls → Push a question), mark it as used or new, download it, or delete it.
+
+## AI questions from problem photos (Google Gemini, free tier)
+When a parent uploads a problem photo, the Edge Function `supabase/functions/photo-questions` sends **only that photo** to Gemini. Gemini writes about 4 similar questions, and they go to **🤖 Waiting for your review** on the 📷 Problems tab. **Joury only ever sees approved questions**, and the database enforces this. In her app they show a "👪 From Mom & Dad" badge.
+
+One-time setup:
+1. Get a free key: https://aistudio.google.com → **Get API key → Create API key**.
+2. Supabase → **Edge Functions → Secrets → Add secret**: name `GEMINI_API_KEY`, value = your key. (Optional: `GEMINI_MODEL` to choose a model; the default is `gemini-flash-latest`.)
+3. Supabase → **Edge Functions → Deploy a new function → Via editor**: name it exactly `photo-questions`, paste all of `supabase/functions/photo-questions/index.ts`, and click **Deploy**.
+4. Run the latest `supabase.sql` again.
+
+Note: on Gemini's free tier Google may use the photos to improve its products, so crop out names and faces. If the daily free limit runs out, the photo shows "⚠️ limit reached". Open it later and tap **🤖 Make questions with AI** to retry.

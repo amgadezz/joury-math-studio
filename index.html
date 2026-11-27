@@ -13,15 +13,15 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="avatar.js?v=202611272041"></script>
+<script src="avatar.js?v=202611272057"></script>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611272041"></script>
-<script src="app-data.js?v=202611272041"></script>
-<script src="app-data-phase2.js?v=202611272041"></script>
-<script src="db.js?v=202611272041"></script>
-<script src="messages.js?v=202611272041"></script>
+<script src="config.js?v=202611272057"></script>
+<script src="app-data.js?v=202611272057"></script>
+<script src="app-data-phase2.js?v=202611272057"></script>
+<script src="db.js?v=202611272057"></script>
+<script src="messages.js?v=202611272057"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; min-height: 100vh; background-attachment: fixed !important; }
   .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
@@ -312,7 +312,7 @@ function quizView() {
   return `<div class="flex items-center gap-3 py-4"><button data-act="quit" class="btn px-4 bg-white card" aria-label="Quit">✕</button>
     <div class="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-indigo-500 transition-all" style="width:${(quiz.i + (done ? 1 : 0)) / N * 100}%"></div></div><span class="text-sm font-bold text-slate-500">${quiz.i + 1}/${N}</span></div>
   <div class="card p-5">
-    <div class="flex items-center justify-between mb-3"><span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full">${c.icon} Ch ${c.num} · ${esc(c.lessons[q.lesson] || c.title)}</span>${!mock && ph === 'ask' ? `<button data-act="hint" class="text-sm font-bold text-amber-600 px-2 py-2">💡 Hint</button>` : ''}</div>
+    <div class="flex items-center justify-between mb-3"><span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full">${c.icon} Ch ${c.num} · ${esc(c.lessons[q.lesson] || c.title)}</span>${q.custom ? '<span class="text-xs font-bold bg-pink-50 text-pink-700 px-2.5 py-1 rounded-full ml-1">👪 From Mom & Dad</span>' : ''}${!mock && ph === 'ask' ? `<button data-act="hint" class="text-sm font-bold text-amber-600 px-2 py-2">💡 Hint</button>` : ''}</div>
     <p class="text-xl font-bold leading-relaxed mb-5">${esc(q.prompt)}</p>${kw ? kw + '<div class="h-4"></div>' : ''}
     ${input}
   </div>

@@ -112,6 +112,15 @@ create table if not exists problem_images (
   status text not null default 'new' check (status in ('new', 'used'))
 );
 create index if not exists problem_images_created_idx on problem_images (created_at desc);
+alter table problem_images add column if not exists ai_status text not null default 'none' check (ai_status in ('none', 'processing', 'done', 'error'));
+alter table problem_images add column if not exists ai_error text;
+
+-- parent-added questions: manual ones are approved straight away; AI ones from photos wait for a parent's review
+alter table custom_questions add column if not exists source text not null default 'parent' check (source in ('parent', 'photo-ai'));
+alter table custom_questions add column if not exists status text not null default 'approved' check (status in ('review', 'approved', 'rejected'));
+alter table custom_questions add column if not exists photo_id bigint references problem_images(id) on delete set null;
+alter table custom_questions add column if not exists created_by text;
+alter table custom_questions add column if not exists reviewed_by text;
 
 alter table profiles add column if not exists avatar jsonb;
 alter table profiles add column if not exists theme text;
@@ -259,7 +268,16 @@ create policy "rbac control update" on control for update to authenticated using
 
 -- custom questions + milestones: members read; parents manage
 drop policy if exists "rbac questions read" on custom_questions;
-create policy "rbac questions read" on custom_questions for select to authenticated using (public.app_role() is not null);
+-- Joury only ever sees APPROVED, active questions; parents see everything (including the review queue)
+create policy "rbac questions read" on custom_questions for select to authenticated using (public.app_role() = 'parent' or (public.app_role() = 'student' and status = 'approved' and active));
+create or replace function custom_questions_stamp() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then new.created_by := coalesce(new.created_by, public.app_name()); end if;
+  if tg_op = 'UPDATE' and new.status is distinct from old.status then new.reviewed_by := public.app_name(); end if;
+  return new;
+end $$;
+drop trigger if exists custom_questions_stamp on custom_questions;
+create trigger custom_questions_stamp before insert or update on custom_questions for each row execute function custom_questions_stamp();
 drop policy if exists "rbac questions manage" on custom_questions;
 create policy "rbac questions manage" on custom_questions for all to authenticated using (public.app_role() = 'parent') with check (public.app_role() = 'parent');
 drop policy if exists "rbac milestones read" on milestones;

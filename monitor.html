@@ -11,12 +11,12 @@
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
-<script src="config.js?v=202611272041"></script>
-<script src="avatar.js?v=202611272041"></script>
-<script src="app-data.js?v=202611272041"></script>
-<script src="app-data-phase2.js?v=202611272041"></script>
-<script src="db.js?v=202611272041"></script>
-<script src="messages.js?v=202611272041"></script>
+<script src="config.js?v=202611272057"></script>
+<script src="avatar.js?v=202611272057"></script>
+<script src="app-data.js?v=202611272057"></script>
+<script src="app-data-phase2.js?v=202611272057"></script>
+<script src="db.js?v=202611272057"></script>
+<script src="messages.js?v=202611272057"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; min-height: 100vh; }
   .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -174,7 +174,7 @@ function controls() {
     <div class="grid grid-cols-2 gap-2"><select name="vis" class="inp"><option value="">No diagram</option><option value="numberline">Number line</option><option value="placevalue">Place value table</option><option value="areagrid">Bar model</option></select><input name="vp" class="inp" placeholder="Diagram values"></div>
     <div class="text-xs text-slate-500">Diagram values — number line: <code>min,max,mark</code> (e.g. 4.5,4.6,4.567) · place value: <code>number</code> · bar model: <code>part,part</code></div>
     <button class="btn bg-indigo-600 text-white">Push to Joury's app</button></form>
-    ${customQs.length ? `<h4 class="font-bold mt-5 mb-2 text-sm">Pushed questions (${customQs.filter(q => q.active).length} active)</h4><div class="max-h-48 overflow-y-auto text-sm flex flex-col gap-1">${customQs.map(q => `<div class="flex items-center gap-2 ${q.active ? '' : 'opacity-40'}"><span class="text-xs text-slate-500 shrink-0">Ch ${ch(q.chapter).num}</span><span class="flex-1 truncate">${esc(q.prompt)}</span><button data-toggle="${q.id}" data-active="${q.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${q.active ? 'Hide' : 'Show'}</button></div>`).join('')}</div>` : ''}
+    ${customQs.length ? `<h4 class="font-bold mt-5 mb-2 text-sm">Pushed questions (${customQs.filter(q => q.active).length} active)</h4><div class="max-h-48 overflow-y-auto text-sm flex flex-col gap-1">${customQs.map(q => `<div class="flex items-center gap-2 ${q.active ? '' : 'opacity-40'}"><span class="text-xs text-slate-500 shrink-0">Ch ${ch(q.chapter).num}</span><span class="text-[11px] shrink-0 px-1.5 rounded ${q.source === 'photo-ai' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${q.source === 'photo-ai' ? '🤖 AI' : '👪'}${q.status && q.status !== 'approved' ? ' · ' + q.status : ''}</span><span class="flex-1 truncate">${esc(q.prompt)}</span><button data-toggle="${q.id}" data-active="${q.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${q.active ? 'Hide' : 'Show'}</button></div>`).join('')}</div>` : ''}
   </div></div>`;
 }
 
@@ -208,7 +208,7 @@ let mTab = (() => { try { return localStorage.getItem('monitor_tab') || 'overvie
 const pane = t => (mTab === t ? '' : 'hidden');
 function tabBar() {
   const due = wishes.filter(w => ['pending', 'claimed'].includes(w.status)).length, weak = analytics().weak.length;
-  const T = [['overview', '📊', 'Overview'], ['mastery', '🧠', 'Mastery', weak], ['activity', '📝', 'Activity'], ['rewards', '🎁', 'Rewards', due], ['problems', '📷', 'Problems', probs.filter(x => x.status === 'new').length], ['control', '⚙️', 'Controls']];
+  const T = [['overview', '📊', 'Overview'], ['mastery', '🧠', 'Mastery', weak], ['activity', '📝', 'Activity'], ['rewards', '🎁', 'Rewards', due], ['problems', '📷', 'Problems', probs.filter(x => x.status === 'new').length + customQs.filter(q => q.status === 'review').length], ['control', '⚙️', 'Controls']];
   return `<nav class="sticky top-0 z-30 -mx-3 sm:mx-0 px-3 sm:px-0 py-2 mb-3 bg-slate-100/95 backdrop-blur"><div class="grid grid-cols-6 gap-1 sm:gap-1.5">${T.map(([k, i, l, n]) => `<button data-mtab="${k}" class="relative flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-0.5 sm:px-3 py-2 sm:py-2.5 rounded-xl text-[10px] sm:text-sm font-bold ${mTab === k ? 'bg-indigo-600 text-white shadow' : 'bg-white text-slate-600'}"><span class="text-lg sm:text-base leading-none">${i}</span><span>${l}</span>${n ? `<span class="absolute -top-1.5 -right-1 sm:static min-w-[20px] h-5 px-1 rounded-full ${mTab === k ? 'bg-white text-indigo-700' : 'bg-rose-500 text-white'} text-[11px] grid place-items-center">${n}</span>` : ''}</button>`).join('')}</div></nav>`;
 }
 function showTab(t) {
@@ -241,22 +241,64 @@ function probsShell() {
       <label class="flex flex-col items-center justify-center gap-1 border-2 border-dashed border-indigo-200 rounded-2xl p-5 text-center cursor-pointer hover:bg-indigo-50"><span class="text-4xl">📸</span><span class="font-bold text-indigo-700">Take or choose photos</span><span id="probPick" class="text-xs text-slate-500">You can pick several at once</span><input id="probFile" name="file" type="file" accept="image/*" multiple class="hidden"></label>
       <div class="grid grid-cols-2 gap-2"><select id="probCh" name="ch" class="inp"><option value="">Chapter</option>${chOpts('')}</select><select id="probL" name="lesson" class="inp"><option value="">Lesson</option></select></div>
       <textarea name="note" maxlength="500" rows="2" class="inp" placeholder="Note, e.g. She mixes up HCF and LCM"></textarea>
-      <button class="btn bg-indigo-600 text-white">Upload</button><div id="probMsg" class="text-sm font-semibold"></div></form></div>
-  <div class="card p-4 sm:p-5 lg:col-span-2"><div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-extrabold flex-1">Photo library</h2>
+      <label class="flex items-center gap-2 text-sm font-semibold"><input id="probAuto" type="checkbox" checked class="w-5 h-5"> 🤖 Make practice questions with AI</label>
+      <button class="btn bg-indigo-600 text-white">Upload</button><div id="probMsg" class="text-sm font-semibold"></div>
+      <p class="text-xs text-slate-500">AI questions wait for your review: Joury only sees them after you approve. Photos go to Google Gemini's free service, so crop out names and faces.</p></form></div>
+  <div class="lg:col-span-2 flex flex-col gap-4"><div id="reviewBox"></div>
+  <div class="card p-4 sm:p-5"><div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-extrabold flex-1">Photo library</h2>
       <div class="flex gap-1">${[['all', 'All'], ['new', 'New'], ['used', 'Used']].map(([k, l]) => `<button type="button" data-pf="${k}" class="px-3 py-1.5 rounded-lg text-sm font-bold">${l}</button>`).join('')}</div>
       <select id="probFch" class="inp py-1.5 w-auto text-sm"><option value="">All chapters</option>${chOpts('')}</select></div>
-    <div id="probGrid"></div></div></div>`;
+    <div id="probGrid"></div></div></div></div>`;
 }
 function drawProbs() {
   if (!probsEl) return;
   probsEl.querySelectorAll('[data-pf]').forEach(b => { const on = b.dataset.pf === probFilter.status; b.className = `px-3 py-1.5 rounded-lg text-sm font-bold ${on ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`; });
   const list = probs.filter(x => (probFilter.status === 'all' || x.status === probFilter.status) && (!probFilter.ch || x.chapter === probFilter.ch));
+  drawReview();
   probsEl.querySelector('#probGrid').innerHTML = probsErr ? `<div class="text-sm text-rose-600">Photo library is not set up yet: run the latest supabase.sql. (${esc(probsErr)})</div>`
     : list.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">${list.map(x => { const c = x.chapter ? ch(x.chapter) : null;
       return `<button type="button" data-prob="${x.id}" class="text-left rounded-2xl overflow-hidden border border-slate-200 bg-white hover:shadow-md ${x.status === 'used' ? 'opacity-60' : ''}"><div class="aspect-[4/3] bg-slate-100">${probUrls[x.path] ? `<img src="${probUrls[x.path]}" alt="" loading="lazy" class="w-full h-full object-cover">` : ''}</div>
         <div class="p-2"><div class="flex items-center gap-1 text-xs font-bold"><span class="truncate flex-1">${c ? `${c.icon} Ch ${c.num}${x.lesson != null ? ' · L' + (x.lesson + 1) : ''}` : 'No chapter'}</span><span class="px-1.5 py-0.5 rounded ${x.status === 'new' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}">${x.status.toUpperCase()}</span></div>
+        ${x.ai_status === 'processing' ? '<div class="text-[11px] font-bold text-indigo-600">🤖 Making questions…</div>' : x.ai_status === 'done' ? '<div class="text-[11px] font-bold text-emerald-600">🤖 Questions made</div>' : x.ai_status === 'error' ? `<div class="text-[11px] font-bold text-rose-600 truncate" title="${esc(x.ai_error || '')}">⚠️ ${esc(x.ai_error || 'AI failed')}</div>` : ''}
         <div class="text-xs text-slate-500 truncate mt-0.5">${esc(x.note || '')}</div><div class="text-[11px] text-slate-400">${new Date(x.created_at).toLocaleDateString()} · ${esc(x.uploaded_by || '')}</div></div></button>`; }).join('')}</div>`
     : '<div class="text-center text-slate-400 py-10"><div class="text-4xl mb-2">🗂️</div>No photos here yet</div>';
+}
+async function aiGenerate(id) {
+  const x = probs.find(p => p.id === id); if (x) { x.ai_status = 'processing'; drawProbs(); }
+  toast('🤖 Asking Gemini for questions…');
+  const { data, error } = await sb.functions.invoke('photo-questions', { body: { photo_id: id, chapters: D.CHAPTERS.map(c => ({ id: c.id, title: c.title, lessons: c.lessons })) } });
+  let msg = data?.error || '';
+  if (error) { try { msg = (await error.context.json()).error; } catch { msg = /Failed to send|not found|404/i.test(error.message) ? 'The AI function is not deployed yet (see README)' : error.message; } }
+  await loadAll(); await loadProbs(); drawProbs(); renderDash();
+  if (msg) { const p = probs.find(q => q.id === id); if (p && p.ai_status !== 'error') { p.ai_status = 'error'; p.ai_error = msg; drawProbs(); } toast('⚠️ ' + msg); }
+  else toast(`🤖 ${data.count} questions ready for your review`);
+}
+function drawReview() {
+  const box = probsEl?.querySelector('#reviewBox'); if (!box) return;
+  const list = customQs.filter(q => q.status === 'review');
+  if (!list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="card p-4 sm:p-5 border-2 border-indigo-200"><h2 class="font-extrabold mb-1">🤖 Waiting for your review (${list.length})</h2><p class="text-xs text-slate-500 mb-3">Check each answer. Edit anything, then approve. Joury only sees approved questions.</p>
+    <div class="flex flex-col gap-3">${list.map(q => { const c = ch(q.chapter), ph = probs.find(p => p.id === q.photo_id);
+      return `<form data-rv="${q.id}" class="rounded-2xl border border-slate-200 p-3 flex flex-col gap-2">
+        <div class="flex gap-3">${ph && probUrls[ph.path] ? `<img src="${probUrls[ph.path]}" alt="" class="w-16 h-16 object-cover rounded-xl shrink-0 cursor-pointer" data-prob="${ph.id}">` : ''}
+        <div class="grid grid-cols-2 gap-2 flex-1"><select name="chapter" class="inp py-1.5 text-sm" data-rvch>${chOpts(q.chapter)}</select><select name="lesson" class="inp py-1.5 text-sm">${c.lessons.map((l, i) => `<option value="${i}" ${i === q.lesson ? 'selected' : ''}>L${i + 1} ${esc(l)}</option>`).join('')}</select></div></div>
+        <textarea name="prompt" rows="2" class="inp text-sm" required>${esc(q.prompt)}</textarea>
+        <div class="grid sm:grid-cols-2 gap-2"><label class="text-xs font-semibold">Correct answer<input name="answer" class="inp text-sm mt-0.5" required value="${esc(q.answer)}"></label>
+        <label class="text-xs font-semibold">${q.type === 'mcq' ? 'Choices (comma-separated, include the answer)' : 'Type'}${q.type === 'mcq' ? `<input name="options" class="inp text-sm mt-0.5" value="${esc((q.options || []).join(', '))}">` : '<div class="inp text-sm mt-0.5 bg-slate-50">Typed answer</div>'}</label></div>
+        <label class="text-xs font-semibold">Steps (one per line; the first is the hint)<textarea name="steps" rows="3" class="inp text-sm mt-0.5">${esc((q.steps || []).join('\n'))}</textarea></label>
+        <div class="flex gap-2"><button class="btn bg-emerald-600 text-white text-sm flex-1">✓ Approve</button><button type="button" data-rvno class="btn bg-white border border-rose-200 text-rose-600 text-sm">✗ Reject</button></div></form>`; }).join('')}</div></div>`;
+  box.querySelectorAll('[data-rvch]').forEach(sel => sel.onchange = () => { const l = sel.form.querySelector('[name=lesson]'); l.innerHTML = ch(sel.value).lessons.map((x, i) => `<option value="${i}">L${i + 1} ${esc(x)}</option>`).join(''); });
+  box.querySelectorAll('form[data-rv]').forEach(form => {
+    const id = +form.dataset.rv, q = customQs.find(z => z.id === id);
+    form.onsubmit = async e => {
+      e.preventDefault(); const f = new FormData(form), answer = String(f.get('answer')).trim();
+      let options = null; if (q.type === 'mcq') { options = [...new Set(String(f.get('options') || '').split(',').map(s => s.trim()).filter(Boolean))]; if (!options.includes(answer)) return alert('The choices must include the correct answer.'); if (options.length < 2) return alert('Add at least 2 choices.'); }
+      const steps = String(f.get('steps') || '').split('\n').map(s => s.trim()).filter(Boolean);
+      const { error } = await sb.from('custom_questions').update({ chapter: f.get('chapter'), lesson: +f.get('lesson'), prompt: String(f.get('prompt')).trim(), answer, options, steps, status: 'approved', active: true }).eq('id', id);
+      if (error) return alert(error.message); toast('✓ Approved: Joury will get it next time she opens the app'); await loadAll(); drawProbs(); renderDash();
+    };
+    form.querySelector('[data-rvno]').onclick = async () => { const { error } = await sb.from('custom_questions').update({ status: 'rejected', active: false }).eq('id', id); if (error) return alert(error.message); toast('Rejected'); await loadAll(); drawProbs(); renderDash(); };
+  });
 }
 function lessonsFor(sel, chId) { const c = chId ? ch(chId) : null; sel.innerHTML = '<option value="">Lesson</option>' + (c ? c.lessons.map((l, i) => `<option value="${i}">L${i + 1} ${esc(l)}</option>`).join('') : ''); }
 async function shrinkImage(file) {   // max 1600 px, JPEG: keeps storage small and uploads fast on mobile data
@@ -273,20 +315,21 @@ function wireProbs() {
   probsEl.addEventListener('click', e => { const b = e.target.closest('[data-pf]'); if (b) { probFilter.status = b.dataset.pf; drawProbs(); } const card = e.target.closest('[data-prob]'); if (card) openProb(+card.dataset.prob); });
   f.onsubmit = async e => {
     e.preventDefault(); if (!file.files.length) { msg.className = 'text-sm font-semibold text-rose-600'; return (msg.textContent = 'Choose at least one photo'); }
-    const d = new FormData(f), files = [...file.files]; let done = 0, failed = 0;
+    const d = new FormData(f), files = [...file.files], newIds = [], auto = probsEl.querySelector('#probAuto').checked; let done = 0, failed = 0;
     for (const fl of files) {
       msg.className = 'text-sm font-semibold text-slate-500'; msg.textContent = `Uploading ${done + failed + 1} of ${files.length}…`;
       try {
         const blob = await shrinkImage(fl), path = `${new Date().toISOString().slice(0, 10)}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
         const up = await sb.storage.from('problems').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
-        const ins = await sb.from('problem_images').insert({ path, chapter: d.get('ch') || null, lesson: d.get('lesson') === '' ? null : +d.get('lesson'), note: String(d.get('note') || '').trim() || null });
+        const ins = await sb.from('problem_images').insert({ path, chapter: d.get('ch') || null, lesson: d.get('lesson') === '' ? null : +d.get('lesson'), note: String(d.get('note') || '').trim() || null }).select('id').single();
         if (ins.error) { await sb.storage.from('problems').remove([path]); throw ins.error; }
-        done++;
+        done++; newIds.push(ins.data.id);
       } catch (err) { failed++; console.warn(err); msg.dataset.err = err.message; }
     }
     msg.className = `text-sm font-semibold ${failed ? 'text-rose-600' : 'text-emerald-600'}`;
     msg.textContent = failed ? `${done} uploaded, ${failed} failed: ${msg.dataset.err}` : `${done} photo${done > 1 ? 's' : ''} uploaded ✓`;
     f.reset(); file.dispatchEvent(new Event('change')); await loadProbs(); drawProbs(); renderDash();
+    if (auto) for (const id of newIds) await aiGenerate(id);
   };
 }
 function openProb(id) {
@@ -294,11 +337,12 @@ function openProb(id) {
   const box = document.createElement('div'); box.className = 'fixed inset-0 z-50 bg-slate-900/80 flex items-center justify-center p-3';
   box.innerHTML = `<div class="bg-white rounded-2xl w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden"><div class="flex-1 min-h-0 bg-slate-900 grid place-items-center"><img src="${url || ''}" alt="" class="max-w-full max-h-[62vh] object-contain"></div>
     <div class="p-4"><div class="flex flex-wrap items-center gap-2"><div class="flex-1 min-w-0"><div class="font-extrabold">${c ? `${c.icon} Ch ${c.num} ${esc(c.title)}${x.lesson != null ? ` · L${x.lesson + 1} ${esc(c.lessons[x.lesson] || '')}` : ''}` : 'No chapter'}</div><div class="text-sm text-slate-600">${esc(x.note || '')}</div><div class="text-xs text-slate-400">${new Date(x.created_at).toLocaleString()} · ${esc(x.uploaded_by || '')}</div></div><button data-x class="text-2xl px-2">✕</button></div>
-    <div class="flex flex-wrap gap-2 mt-3"><button data-q class="btn bg-indigo-600 text-white text-sm">✏️ Make a question from this</button><button data-st class="btn bg-white border text-sm">${x.status === 'new' ? '✓ Mark as used' : '↺ Mark as new'}</button>${url ? `<a href="${url}" download target="_blank" rel="noopener" class="btn bg-white border text-sm">⬇ Download</a>` : ''}<button data-del class="btn bg-white border border-rose-200 text-rose-600 text-sm">🗑 Delete</button></div></div></div>`;
+    <div class="flex flex-wrap gap-2 mt-3"><button data-ai class="btn bg-indigo-600 text-white text-sm">🤖 ${x.ai_status === 'done' ? 'Make more questions with AI' : 'Make questions with AI'}</button><button data-q class="btn bg-white border text-sm">✏️ Write a question myself</button><button data-st class="btn bg-white border text-sm">${x.status === 'new' ? '✓ Mark as used' : '↺ Mark as new'}</button>${url ? `<a href="${url}" download target="_blank" rel="noopener" class="btn bg-white border text-sm">⬇ Download</a>` : ''}<button data-del class="btn bg-white border border-rose-200 text-rose-600 text-sm">🗑 Delete</button></div></div></div>`;
   document.body.appendChild(box);
   box.onclick = async e => {
     if (e.target === box || e.target.closest('[data-x]')) return box.remove();
     if (e.target.closest('[data-st]')) { await sb.from('problem_images').update({ status: x.status === 'new' ? 'used' : 'new' }).eq('id', x.id); box.remove(); await loadProbs(); drawProbs(); renderDash(); }
+    if (e.target.closest('[data-ai]')) { box.remove(); aiGenerate(x.id); return; }
     if (e.target.closest('[data-del]')) { if (!confirm('Delete this photo permanently?')) return; await sb.storage.from('problems').remove([x.path]); await sb.from('problem_images').delete().eq('id', x.id); box.remove(); await loadProbs(); drawProbs(); renderDash(); }
     if (e.target.closest('[data-q]')) {
       box.remove(); showTab('control');
