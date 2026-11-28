@@ -11,12 +11,13 @@
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
-<script src="config.js?v=202611272356"></script>
-<script src="avatar.js?v=202611272356"></script>
-<script src="app-data.js?v=202611272356"></script>
-<script src="app-data-phase2.js?v=202611272356"></script>
-<script src="db.js?v=202611272356"></script>
-<script src="messages.js?v=202611272356"></script>
+<script src="config.js?v=202611281540"></script>
+<script src="avatar.js?v=202611281540"></script>
+<script src="app-data.js?v=202611281540"></script>
+<script src="app-data-phase2.js?v=202611281540"></script>
+<script src="app-data-subjects.js?v=202611281540"></script>
+<script src="db.js?v=202611281540"></script>
+<script src="messages.js?v=202611281540"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; min-height: 100vh; }
   .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -34,12 +35,13 @@
 'use strict';
 const D = window.MathStudioData, sb = DB.client, $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const ch = id => D.CHAPTERS.find(c => c.id === id) || { num: '?', title: id, icon: '❔', lessons: [] };
+const ch = id => D.findChapter(id) || { id, num: '?', title: id, icon: '❔', lessons: [] };
 const pct = (c, a) => a ? Math.round(100 * c / a) : 0;
 const dkey = t => new Date(t).toLocaleDateString('en-CA');
 let rows = [], control = null, customQs = [], live = false, milestones = [], wishes = [], family = [];
 // the child the monitor is showing (each family can have several)
 let kidId = (() => { try { return localStorage.getItem('monitor_kid') || ''; } catch { return ''; } })();
+let monSubj = (() => { try { return localStorage.getItem('monitor_subj') || 'math'; } catch { return 'math'; } })();
 const kids = () => family.filter(f => f.role === 'student');
 const K = () => kids().find(k => k.user_id === kidId) || null;
 const KN = () => K()?.display_name || 'your child';
@@ -48,9 +50,32 @@ function pickKid(id) {
   const list = kids(); kidId = (id && list.some(k => k.user_id === id)) ? id : (list.some(k => k.user_id === kidId) ? kidId : (list[0]?.user_id || ''));
   try { localStorage.setItem('monitor_kid', kidId); } catch {}
 }
-const MATH_BANK_GRADES = [6];
-const mathReady = (k = K()) => !!k && (k.subjects || []).includes('math') && MATH_BANK_GRADES.includes(+k.grade || 0);
 const SUBJECTS = [['math', '🔢', 'Math'], ['arabic', '🌙', 'Arabic'], ['social', '🌍', 'Social Studies'], ['science', '🔬', 'Science'], ['english', '📘', 'English'], ['german', '📙', 'German']];
+const kidGrade = (k = K()) => +(k?.grade) || 6;
+const subjReady = (s, k = K()) => !!k && (k.subjects || []).includes(s) && D.subjectReady(s, kidGrade(k), customQs);
+function activeSubj(k = K()) {
+  if (!k) return monSubj || 'math';
+  const enabled = k.subjects || [];
+  if (enabled.includes(monSubj) && D.chaptersFor(monSubj, kidGrade(k)).length) return monSubj;
+  const firstReady = enabled.find(s => D.chaptersFor(s, kidGrade(k)).length) || enabled[0] || 'math';
+  monSubj = firstReady;
+  return monSubj;
+}
+const curChapters = (s = activeSubj(), k = K()) => { const list = D.chaptersFor(s, kidGrade(k)); return list.length ? list : (s === 'math' ? D.CHAPTERS : []); };
+const anySubjReady = (k = K()) => !!k && SUBJECTS.some(([s]) => subjReady(s, k));
+function subjPills() {
+  const k = K(); if (!k) return '';
+  const cur = activeSubj(k);
+  return `<div class="flex flex-wrap items-center gap-1.5 mb-3">${SUBJECTS.map(([id, ic, nm]) => {
+    const on = (k.subjects || []).includes(id), hasCh = D.chaptersFor(id, kidGrade(k)).length > 0;
+    return `<button type="button" data-msubj="${id}" class="px-3 py-1.5 rounded-full text-xs font-bold border ${cur === id ? 'bg-indigo-600 text-white border-indigo-600' : on && hasCh ? 'bg-white text-slate-700 border-slate-200' : 'bg-slate-50 text-slate-400 border-slate-200'}">${ic} ${nm}${!on ? ' 🔒' : !hasCh ? ' (no map)' : ''}</button>`;
+  }).join('')}</div>`;
+}
+function applySubjectChapters(list) {
+  const byKey = {};
+  (list || []).forEach(r => { const k = `${r.subject}:${r.grade}`; (byKey[k] = byKey[k] || []).push({ id: r.chapter_id, num: r.num, term: r.term, icon: r.icon, title: r.title, lessons: r.lessons }); });
+  Object.entries(byKey).forEach(([k, arr]) => { const [s, g] = k.split(':'); D.registerCurriculum(s, +g, arr, true); });
+}
 
 // ---------- auth ----------
 async function boot() {
@@ -144,7 +169,9 @@ async function loadAll(quiet) {
   for (;;) { if (!kidId) break; const { data, error } = await sb.from('attempts').select('*').eq('student_id', kidId).order('created_at', { ascending: false }).range(from, from + 999); if (error) { console.warn(error); break; } all = all.concat(data); if (data.length < 1000) break; from += 1000; }
   rows = all;
   control = kidId ? await DB.getControl(kidId) : null;
-  const { data: cq } = await sb.from('custom_questions').select('*').order('created_at', { ascending: false }); customQs = (cq || []).filter(q => !q.student_id || q.student_id === kidId);
+  const [cqRes, scRows] = await Promise.all([sb.from('custom_questions').select('*').order('created_at', { ascending: false }), DB.getSubjectChapters()]);
+  if (scRows && scRows.length) applySubjectChapters(scRows);
+  customQs = (cqRes.data || []).filter(q => !q.student_id || q.student_id === kidId);
   const [ms, ws] = await Promise.all([sb.from('milestones').select('*').order('points'), (kidId ? sb.from('wishlist').select('*').eq('student_id', kidId) : sb.from('wishlist').select('*').eq('student_id', '00000000-0000-0000-0000-000000000000')).order('created_at', { ascending: false })]);
   milestones = ms.data || []; wishes = ws.data || [];
   if (quiet) renderDash();
@@ -169,12 +196,20 @@ function analyticsOf(rows) {
   let streak = 0; for (let i = 0; ; i++) { const k = dkey(Date.now() - i * 864e5); if (days.includes(k)) streak++; else if (i > 0) break; if (i > 400) break; }
   const td = dkey(Date.now()), todayRows = rows.filter(r => dkey(r.created_at) === td);
   const mins = Math.round(todayRows.reduce((s, r) => s + Math.min(r.time_ms || 0, 300000), 0) / 60000);
+  // Speed KPI: compares actual resolution time (time_ms) against question target time (target_ms)
+  const resolved = rows.filter(r => r.is_correct && (r.time_ms || 0) > 0);
+  const tgtOf = r => r.target_ms || 45000;
+  const speedKpi = resolved.length ? Math.round(resolved.reduce((s, r) => s + D.speedScore(r.time_ms, tgtOf(r)), 0) / resolved.length) : null;
+  const onTargetN = resolved.filter(r => r.time_ms <= tgtOf(r)).length;
+  const onTargetPct = pct(onTargetN, resolved.length);
+  const avgSec = resolved.length ? Math.round(resolved.reduce((s, r) => s + Math.min(r.time_ms, 300000), 0) / resolved.length / 1000) : 0;
+  const avgTgtSec = resolved.length ? Math.round(resolved.reduce((s, r) => s + tgtOf(r), 0) / resolved.length / 1000) : 45;
   const by = {};
-  rows.forEach(r => { const c = by[r.chapter] || (by[r.chapter] = { a: 0, c: 0, hint: 0, t: 0, lessons: {} }); c.a++; if (r.first_try) c.c++; if (r.hint_used) c.hint++; c.t += Math.min(r.time_ms || 0, 300000); const l = c.lessons[r.lesson] || (c.lessons[r.lesson] = { a: 0, c: 0, recent: [] }); l.a++; if (r.first_try) l.c++; if (l.recent.length < 10) l.recent.push(r.first_try); });
+  rows.forEach(r => { const c = by[r.chapter] || (by[r.chapter] = { a: 0, c: 0, hint: 0, t: 0, okT: 0, okTgt: 0, okSpd: 0, okN: 0, lessons: {} }); c.a++; if (r.first_try) c.c++; if (r.hint_used) c.hint++; c.t += Math.min(r.time_ms || 0, 300000); if (r.is_correct && r.time_ms > 0) { c.okN++; c.okT += Math.min(r.time_ms, 300000); c.okTgt += tgtOf(r); c.okSpd += D.speedScore(r.time_ms, tgtOf(r)); } const l = c.lessons[r.lesson] || (c.lessons[r.lesson] = { a: 0, c: 0, recent: [] }); l.a++; if (r.first_try) l.c++; if (l.recent.length < 10) l.recent.push(r.first_try); });
   const weak = [];
   Object.entries(by).forEach(([cid, c]) => Object.entries(c.lessons).forEach(([li, l]) => { if (l.a >= 5 && pct(l.c, l.a) < 70) weak.push({ cid, li: +li, p: pct(l.c, l.a), a: l.a }); }));
   weak.sort((a, b) => a.p - b.p);
-  return { total, ok, first, hintN: hintRows.length, hintOk, wrong, second, streak, last: rows[0]?.created_at, todayN: todayRows.length, todayAcc: pct(todayRows.filter(r => r.first_try).length, todayRows.length), mins, by, weak };
+  return { total, ok, first, hintN: hintRows.length, hintOk, wrong, second, streak, last: rows[0]?.created_at, todayN: todayRows.length, todayAcc: pct(todayRows.filter(r => r.first_try).length, todayRows.length), mins, speedKpi, onTargetPct, avgSec, avgTgtSec, by, weak };
 }
 function ago(t) { if (!t) return '—'; const s = (Date.now() - new Date(t)) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago'; }
 
@@ -190,24 +225,29 @@ function chart14(rows) {
 }
 const heat = p => p >= 80 ? 'bg-emerald-500 text-white' : p >= 70 ? 'bg-emerald-200' : p >= 50 ? 'bg-amber-300' : 'bg-rose-400 text-white';
 function heatmap(A) {
-  if (!mathReady()) return `<div class="text-center text-slate-400 py-10"><div class="text-4xl mb-2">🗂️</div>No topics for ${esc(KN())} yet${K() && !(K().subjects || []).includes('math') ? ': switch Math on in ⚙️ Controls' : ` (Grade ${K()?.grade || '?'} content coming soon)`}</div>`;
-  const unl = control?.unlocked || D.CHAPTERS.filter(c => c.term === 1).map(c => c.id);
-  const list = D.CHAPTERS.filter(c => unl.includes(c.id) || A.by[c.id]);
+  const s = activeSubj(), chs = D.chaptersFor(s, kidGrade());
+  if (!chs.length) return `${subjPills()}<div class="text-center text-slate-400 py-10"><div class="text-4xl mb-2">🗂️</div>No chapter map for ${esc(SUBJECTS.find(x => x[0] === s)?.[2] || s)} (Grade ${kidGrade()}) yet.<br><span class="text-xs">Import a NotebookLM chapter map JSON in <b>📷 Problems → 📥 Import JSON</b>!</span></div>`;
+  const rawUnl = control?.unlocked || [], subjIds = new Set(chs.map(c => c.id)), matched = rawUnl.filter(id => subjIds.has(id));
+  const unl = matched.length ? matched : chs.filter(c => c.term === 1).map(c => c.id);
+  const list = chs.filter(c => unl.includes(c.id) || A.by[c.id]);
   const T = D.LESSON_TARGET;
-  return `<div class="flex gap-4 text-xs text-slate-500 mb-3"><span><b>Done</b> = progress through all lessons (a lesson is complete at ${T} first-try correct)</span><span><b>Acc</b> = first-try accuracy</span></div>
-  <div class="flex flex-col gap-2">${list.map(c => { const s = A.by[c.id], P = D.chapterProgress(c.id, s?.lessons, customQs.filter(q => q.chapter === c.id && q.active).map(q => q.lesson));
+  return `${subjPills()}<div class="flex flex-wrap gap-4 text-xs text-slate-500 mb-3"><span><b>Done</b> = progress through lessons (complete at ${T} first-try correct)</span><span><b>Acc</b> = first-try accuracy</span><span><b>⚡ Speed</b> = resolution speed vs target time</span></div>
+  <div class="flex flex-col gap-2">${list.map(c => { const st = A.by[c.id], P = D.chapterProgress(c.id, st?.lessons, customQs.filter(q => q.chapter === c.id && q.active).map(q => q.lesson)) || { progress: 0, accuracy: null, lessons: [] };
+    const chSpd = st?.okN ? Math.round(st.okSpd / st.okN) : null, chAvgS = st?.okN ? Math.round(st.okT / st.okN / 1000) : null, chTgtS = st?.okN ? Math.round(st.okTgt / st.okN / 1000) : null;
     return `<div class="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5 py-2 border-b border-slate-100 last:border-0"><div class="w-full sm:w-48 shrink-0 text-sm"><span class="font-bold">${c.icon} Ch ${c.num}</span> <span class="text-slate-500">${esc(c.title)}</span></div>
       <div class="w-24 shrink-0"><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${P.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${P.progress}%"></div></div><div class="text-xs mt-0.5"><b>${P.progress}%</b> done</div></div>
       <div class="w-14 shrink-0 text-center text-sm font-bold rounded-lg py-1 ${P.accuracy != null ? heat(P.accuracy) : 'bg-slate-100 text-slate-400'}" title="first-try accuracy">${P.accuracy != null ? P.accuracy + '%' : '—'}</div>
       <div class="flex flex-wrap gap-1">${P.lessons.map(L => `<span title="${esc(L.name)} — ${L.a ? `${L.done}/${T} complete · ${L.accuracy}% accuracy (${L.a} tries)` : L.available ? 'not practised' : 'no questions yet'}" class="text-xs px-2 py-1 rounded-md ${L.a ? heat(L.accuracy) : L.available ? 'bg-slate-100 text-slate-500' : 'bg-slate-50 text-slate-300'}">L${L.i + 1}${L.a ? ` ${L.done}/${T}` : ''}</span>`).join('')}</div>
-      <div class="ml-auto text-xs text-slate-400 shrink-0 hidden md:block">${s ? `${s.a} q · ${Math.round(s.t / s.a / 1000)}s avg · ${pct(s.hint, s.a)}% hints` : ''}</div></div>`; }).join('')}</div>`;
+      <div class="ml-auto text-xs text-slate-500 shrink-0 hidden md:block">${st ? `${st.a} q · ${chSpd != null ? `<b class="${chSpd >= 80 ? 'text-emerald-600' : chSpd >= 60 ? 'text-amber-600' : 'text-rose-600'}">⚡${chSpd}%</b> (${chAvgS}s/${chTgtS}s) · ` : `${Math.round(st.t / st.a / 1000)}s avg · `}${pct(st.hint, st.a)}% hints` : ''}</div></div>`; }).join('')}</div>`;
 }
 function logTable(newId) {
-  return `<div class="overflow-x-auto max-h-[480px] overflow-y-auto"><table class="w-full text-sm"><thead class="sticky top-0 bg-white"><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Time</th><th class="pr-3 hidden sm:table-cell">Ch</th><th class="pr-3">Question</th><th class="pr-3">${esc(KN())}</th><th class="pr-3 hidden sm:table-cell">Answer</th><th class="pr-3">Result</th><th class="hidden sm:table-cell">⏱</th></tr></thead><tbody>
-  ${rows.slice(0, 150).map(r => { const c = ch(r.chapter); return `<tr class="border-b border-slate-100 ${r.id === newId ? 'flash' : ''}"><td class="py-2 pr-3 whitespace-nowrap text-slate-500">${new Date(r.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td class="pr-3 whitespace-nowrap hidden sm:table-cell">${c.icon} ${c.num}.${(r.lesson ?? 0) + 1}</td><td class="pr-3 max-w-xs">${esc(r.question)}</td><td class="pr-3 font-semibold">${esc(r.user_answer)}</td><td class="pr-3 hidden sm:table-cell">${esc(r.correct_answer)}</td>
-    <td class="pr-3 whitespace-nowrap">${['mission', 'bonus'].includes(r.mode) ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-xs">+${r.xp} BONUS</span>` : r.first_try ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-xs">CORRECT</span>' : r.is_correct ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-xs">' + (r.hint_used ? 'WITH HINT' : '2ND TRY') + '</span>' : '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-xs">WRONG</span>'} ${r.mode === 'mock' ? '<span class="text-xs text-slate-400">mock</span>' : r.mode === 'mistakes' ? '<span class="text-xs text-slate-400">review</span>' : ''}</td><td class="text-slate-500 hidden sm:table-cell">${r.time_ms ? Math.round(r.time_ms / 1000) + 's' : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="py-6 text-center text-slate-400">No answers yet</td></tr>'}</tbody></table></div>`;
+  return `<div class="overflow-x-auto max-h-[480px] overflow-y-auto"><table class="w-full text-sm"><thead class="sticky top-0 bg-white"><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Time</th><th class="pr-3 hidden sm:table-cell">Ch</th><th class="pr-3">Question</th><th class="pr-3">${esc(KN())}</th><th class="pr-3 hidden sm:table-cell">Answer</th><th class="pr-3">Result</th><th class="hidden sm:table-cell">⏱ Speed / Target</th></tr></thead><tbody>
+  ${rows.slice(0, 150).map(r => { const c = ch(r.chapter), sec = r.time_ms ? Math.max(1, Math.round(r.time_ms / 1000)) : null, tgt = r.target_ms ? Math.round(r.target_ms / 1000) : 45;
+    const spdCls = !sec || ['mission', 'bonus'].includes(r.mode) ? 'text-slate-400' : sec <= tgt ? 'text-emerald-600 font-bold' : sec <= tgt * 1.5 ? 'text-amber-600 font-semibold' : 'text-rose-600 font-semibold';
+    return `<tr class="border-b border-slate-100 ${r.id === newId ? 'flash' : ''}"><td class="py-2 pr-3 whitespace-nowrap text-slate-500">${new Date(r.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td class="pr-3 whitespace-nowrap hidden sm:table-cell">${c.icon} ${c.num}.${(r.lesson ?? 0) + 1}</td><td class="pr-3 max-w-xs" dir="auto">${esc(r.question)}</td><td class="pr-3 font-semibold" dir="auto">${esc(r.user_answer)}</td><td class="pr-3 hidden sm:table-cell" dir="auto">${esc(r.correct_answer)}</td>
+    <td class="pr-3 whitespace-nowrap">${['mission', 'bonus'].includes(r.mode) ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-xs">+${r.xp} BONUS</span>` : r.first_try ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-xs">CORRECT</span>' : r.is_correct ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold text-xs">' + (r.hint_used ? 'WITH HINT' : '2ND TRY') + '</span>' : '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-xs">WRONG</span>'} ${r.mode === 'mock' ? '<span class="text-xs text-slate-400">mock</span>' : r.mode === 'mistakes' ? '<span class="text-xs text-slate-400">review</span>' : ''}</td><td class="hidden sm:table-cell whitespace-nowrap ${spdCls}">${sec ? `${sec}s / ${tgt}s${r.is_correct && sec <= tgt ? ' ⚡' : ''}` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="py-6 text-center text-slate-400">No answers yet</td></tr>'}</tbody></table></div>`;
 }
-const chOpts = (sel, all) => D.CHAPTERS.filter(c => all || true).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>Ch ${c.num} — ${esc(c.title)}</option>`).join('');
+const chOpts = (sel, subj = activeSubj()) => curChapters(subj).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>Ch ${c.num} — ${esc(c.title)}</option>`).join('');
 function controls() {
   if (!DB.configured) return `<div class="card p-5 text-sm text-slate-500">Remote controls become available after Supabase is connected (see README).</div>`;
   const unl = control?.unlocked || [];
@@ -227,24 +267,26 @@ function controls() {
       <input name="name" required maxlength="40" class="inp" placeholder="Name (e.g. Mom)"><input name="email" type="email" required class="inp" placeholder="Their email"><input name="password" required minlength="6" class="inp" placeholder="Temporary password" autocomplete="new-password">
       <button class="btn bg-slate-800 text-white text-sm">Create parent account</button><div class="text-[11px] text-slate-500">Parents: ${family.filter(f => f.role === 'parent').map(f => esc(f.display_name)).join(', ')}</div></form></div></div>`;
   if (!kidId) return `<div class="grid md:grid-cols-2 gap-4">${fam}</div>`;
+  const sChs = curChapters(), subjIds = new Set(sChs.map(c => c.id)), subjUnl = unl.filter(id => subjIds.has(id));
+  const effUnl = subjUnl.length ? subjUnl : sChs.filter(c => c.term === 1).map(c => c.id);
   return `<div class="grid md:grid-cols-2 gap-4">${fam}
-  <div class="card p-5"><h3 class="font-extrabold mb-3">🎯 Today's mission</h3><form id="focusF" class="flex flex-col gap-3"><select name="ch" class="inp"><option value="">— No mission —</option>${chOpts(control?.focus_chapter)}</select>
+  <div class="card p-5">${subjPills()}<h3 class="font-extrabold mb-3">🎯 Today's mission</h3><form id="focusF" class="flex flex-col gap-3"><select name="ch" class="inp"><option value="">— No mission —</option>${chOpts(control?.focus_chapter)}</select>
     <input name="note" class="inp" maxlength="140" placeholder="Note for ${esc(KN())}, e.g. Let's master Rounding before dinner!" value="${esc(control?.focus_note || '')}">
     <label class="text-sm font-semibold flex items-center gap-2">Bonus points for finishing one practice round<input name="pts" type="number" min="0" max="10000" step="1" class="inp w-28" value="${control?.mission_points || 0}"></label>
     ${control?.focus_chapter && control?.mission_points ? `<div class="text-xs text-slate-500">Current mission pays <b>${control.mission_points}</b> points${rows.some(r => r.mode === 'mission' && r.user_answer === control.mission_id) ? ' · <b class="text-emerald-600">✓ ' + KN() + ' completed it</b>' : ' · not completed yet'}</div>` : ''}
     <button class="btn bg-amber-500 text-white">Send mission</button></form>
-    <h3 class="font-extrabold mt-6 mb-2">🔓 Unlocked chapters</h3><form id="unlockF"><div class="grid grid-cols-2 gap-1 text-sm max-h-56 overflow-y-auto">${D.CHAPTERS.map(c => `<label class="flex items-center gap-2 py-1"><input type="checkbox" name="u" value="${c.id}" ${unl.includes(c.id) ? 'checked' : ''}> ${c.num}. ${esc(c.title)}${D.hasGenerator(c.id) ? '' : ' <span class="text-xs text-slate-400">(custom only)</span>'}</label>`).join('')}</div><button class="btn bg-slate-800 text-white mt-3">Save unlocked chapters</button></form></div>
-  <div class="card p-5"><h3 class="font-extrabold mb-3">➕ Push a workbook question</h3><form id="qF" class="flex flex-col gap-3">
-    <div class="grid grid-cols-2 gap-2"><select name="chapter" id="qCh" class="inp">${chOpts('ch1')}</select><select name="lesson" id="qL" class="inp"></select></div>
-    <select name="type" id="qType" class="inp"><option value="input">Type the answer</option><option value="mcq">Multiple choice</option></select>
-    <textarea name="prompt" class="inp" rows="2" required placeholder="Question, e.g. Round 4.567 to the nearest tenth."></textarea>
-    <input name="answer" class="inp" required placeholder="Correct answer, e.g. 4.6">
+    <h3 class="font-extrabold mt-6 mb-2">🔓 Unlocked chapters (${esc(SUBJECTS.find(x => x[0] === activeSubj())?.[2] || '')})</h3><form id="unlockF"><div class="grid grid-cols-2 gap-1 text-sm max-h-56 overflow-y-auto">${sChs.map(c => `<label class="flex items-center gap-2 py-1"><input type="checkbox" name="u" value="${c.id}" ${effUnl.includes(c.id) ? 'checked' : ''}> ${c.num}. ${esc(c.title)}${D.hasGenerator(c.id) ? '' : ' <span class="text-xs text-slate-400">(custom only)</span>'}</label>`).join('') || '<div class="col-span-2 text-xs text-slate-400 py-2">Import a chapter map first in 📷 Problems</div>'}</div><button class="btn bg-slate-800 text-white mt-3">Save unlocked chapters</button></form></div>
+  <div class="card p-5"><div class="flex items-center justify-between gap-2 mb-3"><h3 class="font-extrabold">➕ Push a workbook question</h3><button type="button" data-openimport class="text-xs font-bold bg-indigo-50 text-indigo-700 px-2.5 py-1.5 rounded-lg">📥 Import JSON</button></div><form id="qF" class="flex flex-col gap-3">
+    <div class="grid grid-cols-2 gap-2"><select name="chapter" id="qCh" class="inp">${chOpts(sChs[0]?.id || 'ch1')}</select><select name="lesson" id="qL" class="inp"></select></div>
+    <div class="grid grid-cols-3 gap-2"><select name="type" id="qType" class="inp"><option value="input">Typed answer</option><option value="mcq">Multiple choice</option></select><select name="difficulty" class="inp"><option value="1">⭐ Easy</option><option value="2" selected>⭐⭐ Medium</option><option value="3">⭐⭐⭐ Challenge</option></select><input name="target_time_sec" type="number" min="10" max="600" value="45" class="inp" title="Target resolution time in seconds" placeholder="⏱ Sec (e.g. 45)"></div>
+    <textarea name="prompt" class="inp" rows="2" required placeholder="Question, e.g. Round 4.567 to the nearest tenth." dir="auto"></textarea>
+    <input name="answer" class="inp" required placeholder="Correct answer, e.g. 4.6" dir="auto">
     <div id="optsBox" class="hidden grid grid-cols-3 gap-2"><input name="o1" class="inp" placeholder="Wrong option 1"><input name="o2" class="inp" placeholder="Wrong option 2"><input name="o3" class="inp" placeholder="Wrong option 3"></div>
     <input name="s1" class="inp" required placeholder="Step 1 (shown as the hint)"><input name="s2" class="inp" placeholder="Step 2"><input name="s3" class="inp" placeholder="Step 3">
     <div class="grid grid-cols-2 gap-2"><select name="vis" class="inp"><option value="">No diagram</option><option value="numberline">Number line</option><option value="placevalue">Place value table</option><option value="areagrid">Bar model</option></select><input name="vp" class="inp" placeholder="Diagram values"></div>
     <div class="text-xs text-slate-500">Diagram values — number line: <code>min,max,mark</code> (e.g. 4.5,4.6,4.567) · place value: <code>number</code> · bar model: <code>part,part</code></div>
     <button class="btn bg-indigo-600 text-white">Push to ${esc(KN())}'s app</button></form>
-    ${customQs.length ? `<h4 class="font-bold mt-5 mb-2 text-sm">Pushed questions (${customQs.filter(q => q.active).length} active)</h4><div class="max-h-48 overflow-y-auto text-sm flex flex-col gap-1">${customQs.map(q => `<div class="flex items-center gap-2 ${q.active ? '' : 'opacity-40'}"><span class="text-xs text-slate-500 shrink-0">Ch ${ch(q.chapter).num}</span>${q.difficulty ? `<span class="text-[11px] shrink-0" title="level">${'⭐'.repeat(q.difficulty)}</span>` : ''}<span class="text-[11px] shrink-0 px-1.5 rounded ${q.source === 'photo-ai' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${q.source === 'photo-ai' ? '🤖 AI' : '👪'}${q.status && q.status !== 'approved' ? ' · ' + q.status : ''}</span><span class="flex-1 truncate">${esc(q.prompt)}</span><button data-qvis="${q.id}" title="${q.visual ? 'Diagram: view / change' : 'Add a diagram'}" class="text-xs font-bold px-2 py-1 rounded ${q.visual ? 'text-emerald-700 bg-emerald-50' : 'text-indigo-600 bg-indigo-50'}">🖼️${q.visual ? ' ✓' : ' +'}</button><button data-toggle="${q.id}" data-active="${q.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${q.active ? 'Hide' : 'Show'}</button></div>`).join('')}</div>` : ''}
+    ${customQs.length ? `<h4 class="font-bold mt-5 mb-2 text-sm">Pushed questions (${customQs.filter(q => q.active).length} active)</h4><div class="max-h-48 overflow-y-auto text-sm flex flex-col gap-1">${customQs.map(q => `<div class="flex items-center gap-2 ${q.active ? '' : 'opacity-40'}"><span class="text-xs text-slate-500 shrink-0">${ch(q.chapter).icon} Ch ${ch(q.chapter).num}</span>${q.difficulty ? `<span class="text-[11px] shrink-0" title="level">${'⭐'.repeat(q.difficulty)}</span>` : ''}<span class="text-[11px] text-slate-400 shrink-0">⏱${D.defaultTargetSec(q)}s</span><span class="text-[11px] shrink-0 px-1.5 rounded ${q.source === 'photo-ai' || q.source === 'notebooklm' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${q.source === 'photo-ai' ? '🤖 AI' : q.source === 'notebooklm' ? '📓 NLM' : '👪'}${q.status && q.status !== 'approved' ? ' · ' + q.status : ''}</span><span class="flex-1 truncate" dir="auto">${esc(q.prompt)}</span><button data-qvis="${q.id}" title="${q.visual ? 'Diagram: view / change' : 'Add a diagram'}" class="text-xs font-bold px-2 py-1 rounded ${q.visual ? 'text-emerald-700 bg-emerald-50' : 'text-indigo-600 bg-indigo-50'}">🖼️${q.visual ? ' ✓' : ' +'}</button><button data-toggle="${q.id}" data-active="${q.active}" class="text-xs font-bold text-indigo-600 px-2 py-1">${q.active ? 'Hide' : 'Show'}</button></div>`).join('')}</div>` : ''}
   </div>
   <div class="card p-5 md:col-span-2 border-2 border-rose-200 bg-rose-50/40 flex flex-wrap items-center justify-between gap-4"><div class="flex-1 min-w-[240px]"><h3 class="font-extrabold text-rose-700">🧹 Start fresh (reset ${esc(KN())}'s progress)</h3><p class="text-xs text-slate-600 mt-1">Deletes ${esc(KN())}'s answers/XP/Star Coins, gifts/badges/deductions and messages they sent, wishes, Ask-for-help problems and active mission, and clears their phone cache next time they open the app.<br><b>Keeps:</b> other children, accounts, avatars, milestones, unlocked chapters and all questions.</p></div><button type="button" id="resetBtn" class="btn bg-rose-600 text-white text-sm shrink-0">🧹 Reset ${esc(KN())}'s progress…</button></div></div>`;
 }
@@ -258,8 +300,8 @@ function renderDash(newId) {
   ${tabBar()}
   <div data-pane="overview" class="${pane('overview')}">
   ${helpSummary()}
-  <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
-    ${kpi('Today', A.todayN, `${A.mins} min · ${A.todayAcc}% first try`, 'text-indigo-600')}${kpi('Total solved', A.total, `${A.ok} correct in the end`)}${kpi('First-try accuracy', pct(A.first, A.total) + '%', 'no hint, first attempt', pct(A.first, A.total) >= 70 ? 'text-emerald-600' : 'text-amber-600')}${kpi('Day streak', '🔥 ' + A.streak, 'days in a row')}${kpi('Solved with hint', A.hintOk, `${A.hintN} used a hint · ${pct(A.hintN, A.total)}% of all`, 'text-amber-600')}${kpi('Mistakes', A.wrong + A.second, `${A.wrong} wrong · ${A.second} right on 2nd try`, 'text-rose-600')}
+  <section class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 mb-4">
+    ${kpi('Today', A.todayN, `${A.mins} min · ${A.todayAcc}% first try`, 'text-indigo-600')}${kpi('Total solved', A.total, `${A.ok} correct in the end`)}${kpi('First-try accuracy', pct(A.first, A.total) + '%', 'no hint, first attempt', pct(A.first, A.total) >= 70 ? 'text-emerald-600' : 'text-amber-600')}${kpi('⚡ Speed KPI', A.speedKpi != null ? A.speedKpi + '%' : '—', A.speedKpi != null ? `${A.onTargetPct}% on target · ${A.avgSec}s/${A.avgTgtSec}s` : 'measured vs target time', A.speedKpi == null ? 'text-slate-400' : A.speedKpi >= 80 ? 'text-emerald-600' : A.speedKpi >= 60 ? 'text-amber-600' : 'text-rose-600')}${kpi('Day streak', '🔥 ' + A.streak, 'days in a row')}${kpi('Solved with hint', A.hintOk, `${A.hintN} used a hint · ${pct(A.hintN, A.total)}% of all`, 'text-amber-600')}${kpi('Mistakes', A.wrong + A.second, `${A.wrong} wrong · ${A.second} right on 2nd try`, 'text-rose-600')}
   </section>
   ${wishes.filter(w => w.status === 'pending').length ? `<div class="card p-4 mb-3 border-l-4 border-amber-400 bg-amber-50 flex flex-wrap items-center gap-3"><span class="text-2xl">💖</span><div class="flex-1"><b>${esc(KN())} added ${wishes.filter(w => w.status === 'pending').length} wish${wishes.filter(w => w.status === 'pending').length > 1 ? 'es' : ''}</b>: choose a points goal for each.</div><a href="#rewards" class="btn bg-amber-500 text-white text-sm">Set goals</a></div>` : ''}
   ${wishes.filter(w => w.status === 'claimed').map(w => `<div class="card p-4 mb-3 border-l-4 border-pink-400 bg-pink-50 flex flex-wrap items-center gap-3"><span class="text-2xl">🎁</span><div class="flex-1"><b>${esc(KN())} claimed a reward:</b> ${esc(w.title)} (${Number(w.price_egp)} EGP, ${esc(msTitle(w.milestone_id))})</div><a href="#rewards" class="btn bg-pink-500 text-white text-sm">Review</a></div>`).join('')}
@@ -315,14 +357,17 @@ function mountProbs() {
 }
 function probsShell() {
   return `<div class="grid lg:grid-cols-3 gap-4">
-  <div class="card p-4 sm:p-5 lg:col-span-1 self-start"><h2 class="font-extrabold mb-1">📷 Add problem photos</h2><p class="text-xs text-slate-500 mb-3">Photograph workbook problems ${esc(KN())} finds hard. Only parents can see them. Use them as a source for new questions.</p>
+  <div class="flex flex-col gap-4 lg:col-span-1 self-start">
+  <div class="card p-4 sm:p-5 border-2 border-indigo-100 bg-gradient-to-br from-indigo-50/50 to-white"><h2 class="font-extrabold mb-1">📥 Import NotebookLM / JSON</h2><p class="text-xs text-slate-600 mb-3">Import <b>question banks</b> (with <code>target_time_sec</code>) or <b>chapter maps</b> for new subjects & grades (Arabic, Science, Grade 4 Math, English, German, Social Studies).</p>
+    <button type="button" data-openimport class="btn w-full bg-indigo-600 text-white text-sm">📥 Import questions or chapter map (JSON)</button></div>
+  <div class="card p-4 sm:p-5"><h2 class="font-extrabold mb-1">📷 Add problem photos</h2><p class="text-xs text-slate-500 mb-3">Photograph workbook problems ${esc(KN())} finds hard. Only parents can see them. Use them as a source for new questions.</p>
     <form id="probF" class="flex flex-col gap-2.5">
       <label class="flex flex-col items-center justify-center gap-1 border-2 border-dashed border-indigo-200 rounded-2xl p-5 text-center cursor-pointer hover:bg-indigo-50"><span class="text-4xl">📸</span><span class="font-bold text-indigo-700">Take or choose photos</span><span id="probPick" class="text-xs text-slate-500">You can pick several at once</span><input id="probFile" name="file" type="file" accept="image/*" multiple class="hidden"></label>
       <div class="grid grid-cols-2 gap-2"><select id="probCh" name="ch" class="inp"><option value="">🤖 AI picks chapter</option>${chOpts('')}</select><select id="probL" name="lesson" class="inp"><option value="">🤖 AI picks lesson</option></select></div>
       <textarea name="note" maxlength="500" rows="2" class="inp" placeholder="Note, e.g. She mixes up HCF and LCM"></textarea>
       <label class="flex items-center gap-2 text-sm font-semibold"><input id="probAuto" type="checkbox" checked class="w-5 h-5"> 🤖 Make practice questions with AI</label>
       <button class="btn bg-indigo-600 text-white">Upload</button><div id="probMsg" class="text-sm font-semibold"></div>
-      <p class="text-xs text-slate-500">AI questions wait for your review: ${esc(KN())} only sees them after you approve. Photos go to Google Gemini's free service, so crop out names and faces.</p></form></div>
+      <p class="text-xs text-slate-500">AI questions wait for your review: ${esc(KN())} only sees them after you approve. Photos go to Google Gemini's free service, so crop out names and faces.</p></form></div></div>
   <div class="lg:col-span-2 flex flex-col gap-4"><div id="helpBox"></div><div id="reviewBox"></div>
   <div class="card p-4 sm:p-5"><div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-extrabold flex-1">Photo library</h2>
       <div class="flex gap-1">${[['all', 'All'], ['new', 'New'], ['used', 'Used']].map(([k, l]) => `<button type="button" data-pf="${k}" class="px-3 py-1.5 rounded-lg text-sm font-bold">${l}</button>`).join('')}</div>
@@ -346,7 +391,8 @@ function drawProbs() {
 async function aiGenerate(id) {
   const x = probs.find(p => p.id === id); if (x) { x.ai_status = 'processing'; drawProbs(); }
   toast('🤖 Asking Gemini for questions…');
-  const { data, error } = await sb.functions.invoke('photo-questions', { body: { photo_id: id, grade: K()?.grade || 6, chapters: D.CHAPTERS.map(c => ({ id: c.id, title: c.title, lessons: c.lessons })) } });
+  const chList = curChapters(x?.subject || activeSubj()).length ? curChapters(x?.subject || activeSubj()) : D.CHAPTERS;
+  const { data, error } = await sb.functions.invoke('photo-questions', { body: { photo_id: id, grade: K()?.grade || 6, chapters: chList.map(c => ({ id: c.id, title: c.title, lessons: c.lessons })) } });
   let msg = data?.error || '';
   if (error) { try { msg = (await error.context.json()).error; } catch { msg = /Failed to send|not found|404/i.test(error.message) ? 'The AI function is not deployed yet (see README)' : error.message; } }
   await loadAll(); await loadProbs(); drawProbs(); renderDash();
@@ -447,7 +493,8 @@ function drawHelp() {
     };
     form.querySelector('[data-hredo]').onclick = async e => {
       e.target.disabled = true; e.target.textContent = '⏳ Solving…';
-      const { error } = await sb.functions.invoke('photo-questions', { body: { mode: 'solve', photo_id: id, chapters: D.CHAPTERS.map(c => ({ id: c.id, title: c.title, lessons: c.lessons })) } });
+      const x = probs.find(p => p.id === id), chList = curChapters(x?.subject || activeSubj()).length ? curChapters(x?.subject || activeSubj()) : D.CHAPTERS;
+      const { error } = await sb.functions.invoke('photo-questions', { body: { mode: 'solve', photo_id: id, chapters: chList.map(c => ({ id: c.id, title: c.title, lessons: c.lessons })) } });
       let msg = ''; if (error) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
       toast(msg ? '⚠️ ' + msg : '🤖 New answer ready to check'); reload();
     };
@@ -458,19 +505,31 @@ function drawReview() {
   const box = probsEl?.querySelector('#reviewBox'); if (!box) return;
   const list = customQs.filter(q => q.status === 'review');
   if (!list.length) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="card p-4 sm:p-5 border-2 border-indigo-200"><h2 class="font-extrabold mb-1">🤖 Waiting for your review (${list.length})</h2><p class="text-xs text-slate-500 mb-3">Check each answer. Edit anything, then approve. ${esc(KN())} only sees approved questions.</p>
-    <div class="flex flex-col gap-3">${list.map(q => { const c = ch(q.chapter), ph = probs.find(p => p.id === q.photo_id);
+  box.innerHTML = `<div class="card p-4 sm:p-5 border-2 border-indigo-200"><div class="flex flex-wrap items-center justify-between gap-2 mb-1"><h2 class="font-extrabold">🤖 Waiting for your review (${list.length})</h2><button type="button" id="approveAllBtn" class="btn bg-emerald-600 text-white text-xs py-2 px-3">✓ Approve all (${list.length})</button></div><p class="text-xs text-slate-500 mb-3">Check each answer & target time. Edit anything, then approve. ${esc(KN())} only sees approved questions.</p>
+    <div class="flex flex-col gap-3">${list.map(q => { const c = ch(q.chapter), ph = probs.find(p => p.id === q.photo_id), qSubj = q.subject || c.subject || activeSubj();
       return `<form data-rv="${q.id}" class="rounded-2xl border border-slate-200 p-3 flex flex-col gap-2">
         <div class="flex gap-3">${ph && probUrls[ph.path] ? `<img src="${probUrls[ph.path]}" alt="" class="w-16 h-16 object-cover rounded-xl shrink-0 cursor-pointer" data-prob="${ph.id}">` : ''}
-        <div class="grid grid-cols-2 gap-2 flex-1"><div class="col-span-2 text-[11px] font-semibold text-indigo-600">🤖 AI picked the chapter, lesson and level: change them if needed</div><select name="chapter" class="inp py-1.5 text-sm" data-rvch>${chOpts(q.chapter)}</select><select name="lesson" class="inp py-1.5 text-sm">${c.lessons.map((l, i) => `<option value="${i}" ${i === q.lesson ? 'selected' : ''}>L${i + 1} ${esc(l)}</option>`).join('')}</select>
-        <select name="difficulty" class="inp py-1.5 text-sm col-span-2">${[[1, '⭐ Easy'], [2, '⭐⭐ Medium'], [3, '⭐⭐⭐ Challenge']].map(([v, l]) => `<option value="${v}" ${(q.difficulty || 2) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
-        <div class="text-[11px] text-slate-400 -mb-1">🤖 ${esc(q.created_by || "AI")}</div><textarea name="prompt" rows="2" class="inp text-sm" required>${esc(q.prompt)}</textarea>
-        <div class="grid sm:grid-cols-2 gap-2"><label class="text-xs font-semibold">Correct answer<input name="answer" class="inp text-sm mt-0.5" required value="${esc(q.answer)}"></label>
-        <label class="text-xs font-semibold">${q.type === 'mcq' ? 'Choices (comma-separated, include the answer)' : 'Type'}${q.type === 'mcq' ? `<input name="options" class="inp text-sm mt-0.5" value="${esc((q.options || []).join(', '))}">` : '<div class="inp text-sm mt-0.5 bg-slate-50">Typed answer</div>'}</label></div>
-        <label class="text-xs font-semibold">Steps (one per line; the first is the hint)<textarea name="steps" rows="3" class="inp text-sm mt-0.5">${esc((q.steps || []).join('\n'))}</textarea></label>
+        <div class="grid grid-cols-2 gap-2 flex-1"><div class="col-span-2 text-[11px] font-semibold text-indigo-600">🤖 ${esc(q.created_by || 'AI')}${q.source_ref ? ` · 📄 ${esc(q.source_ref)}` : ''}</div><select name="chapter" class="inp py-1.5 text-sm" data-rvch>${chOpts(q.chapter, qSubj) || `<option value="${esc(q.chapter)}">${esc(q.chapter)}</option>`}</select><select name="lesson" class="inp py-1.5 text-sm">${(c.lessons.length ? c.lessons : ['Lesson 1']).map((l, i) => `<option value="${i}" ${i === q.lesson ? 'selected' : ''}>L${i + 1} ${esc(l)}</option>`).join('')}</select>
+        <select name="difficulty" class="inp py-1.5 text-sm">${[[1, '⭐ Easy'], [2, '⭐⭐ Medium'], [3, '⭐⭐⭐ Challenge']].map(([v, l]) => `<option value="${v}" ${(q.difficulty || 2) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <label class="flex items-center gap-1.5 text-xs font-semibold">⏱ Target (s)<input name="target_time_sec" type="number" min="10" max="600" class="inp py-1.5 text-sm" value="${D.defaultTargetSec(q)}"></label></div></div>
+        <textarea name="prompt" rows="2" class="inp text-sm" required dir="auto">${esc(q.prompt)}</textarea>
+        <div class="grid sm:grid-cols-2 gap-2"><label class="text-xs font-semibold">Correct answer<input name="answer" class="inp text-sm mt-0.5" required value="${esc(q.answer)}" dir="auto"></label>
+        <label class="text-xs font-semibold">${q.type === 'mcq' ? 'Choices (comma-separated, include the answer)' : 'Type'}${q.type === 'mcq' ? `<input name="options" class="inp text-sm mt-0.5" value="${esc((q.options || []).join(', '))}" dir="auto">` : '<div class="inp text-sm mt-0.5 bg-slate-50">Typed answer</div>'}</label></div>
+        <label class="text-xs font-semibold">Steps (one per line; the first is the hint)<textarea name="steps" rows="3" class="inp text-sm mt-0.5" dir="auto">${esc((q.steps || []).join('\n'))}</textarea></label>
         <div data-vishost="${q.id}">${visBlock(q)}</div>
         <div class="flex gap-2"><button class="btn bg-emerald-600 text-white text-sm flex-1">✓ Approve</button><button type="button" data-rvno class="btn bg-white border border-rose-200 text-rose-600 text-sm">✗ Reject</button></div></form>`; }).join('')}</div></div>`;
   wireVis(box);
+  const appAll = box.querySelector('#approveAllBtn');
+  if (appAll) appAll.onclick = async () => {
+    if (!confirm(`Approve all ${list.length} waiting questions?`)) return;
+    appAll.disabled = true; appAll.textContent = '⏳ Approving…';
+    const ids = list.map(q => q.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await sb.from('custom_questions').update({ status: 'approved', active: true }).in('id', ids.slice(i, i + 100));
+      if (error) return alert(error.message);
+    }
+    toast(`✓ Approved ${ids.length} questions!`); await loadAll(); drawProbs(); renderDash();
+  };
   box.querySelectorAll('[data-rvch]').forEach(sel => sel.onchange = () => { const l = sel.form.querySelector('[name=lesson]'); l.innerHTML = ch(sel.value).lessons.map((x, i) => `<option value="${i}">L${i + 1} ${esc(x)}</option>`).join(''); });
   box.querySelectorAll('form[data-rv]').forEach(form => {
     const id = +form.dataset.rv, q = customQs.find(z => z.id === id);
@@ -478,7 +537,7 @@ function drawReview() {
       e.preventDefault(); const f = new FormData(form), answer = String(f.get('answer')).trim();
       let options = null; if (q.type === 'mcq') { options = [...new Set(String(f.get('options') || '').split(',').map(s => s.trim()).filter(Boolean))]; if (!options.includes(answer)) return alert('The choices must include the correct answer.'); if (options.length < 2) return alert('Add at least 2 choices.'); }
       const steps = String(f.get('steps') || '').split('\n').map(s => s.trim()).filter(Boolean);
-      const { error } = await sb.from('custom_questions').update({ chapter: f.get('chapter'), lesson: +f.get('lesson'), prompt: String(f.get('prompt')).trim(), answer, options, steps, difficulty: +f.get('difficulty') || 2, visual: f.get('keepVisual') ? q.visual : null, status: 'approved', active: true }).eq('id', id);
+      const { error } = await sb.from('custom_questions').update({ chapter: f.get('chapter'), lesson: +f.get('lesson'), prompt: String(f.get('prompt')).trim(), answer, options, steps, difficulty: +f.get('difficulty') || 2, target_time_sec: Math.max(10, +f.get('target_time_sec') || 45), visual: f.get('keepVisual') ? q.visual : null, status: 'approved', active: true }).eq('id', id);
       if (error) return alert(error.message); toast('✓ Approved: ' + KN() + ' will get it next time she opens the app'); await loadAll(); drawProbs(); renderDash();
     };
     form.querySelector('[data-rvno]').onclick = async () => { const { error } = await sb.from('custom_questions').update({ status: 'rejected', active: false }).eq('id', id); if (error) return alert(error.message); toast('Rejected'); await loadAll(); drawProbs(); renderDash(); };
@@ -604,17 +663,114 @@ async function sendChat(e) {
 function drawThread(force) { const t = $('#mthread'); if (!t) return; const atBottom = force || t.scrollHeight - t.scrollTop - t.clientHeight < 80; t.innerHTML = Chat.thread(DB.me().id); if (atBottom) t.scrollTop = t.scrollHeight; }
 function closeChat() { chatOpen = false; $('#chatPanel')?.remove(); }
 
+function openImportModal() {
+  const box = document.createElement('div'); box.className = 'fixed inset-0 z-50 bg-slate-900/60 grid place-items-center p-3';
+  box.innerHTML = `<div class="card p-5 w-full max-w-2xl max-h-[92vh] overflow-y-auto"><div class="flex items-center justify-between mb-2"><h2 class="text-lg font-extrabold">📥 Import NotebookLM Questions or Chapter Map (JSON)</h2><button data-x class="text-2xl px-2">✕</button></div>
+    <p class="text-xs text-slate-600 mb-3">Paste JSON or choose <code>.json</code> files from <code>materials/generated/</code>. Supports both <b>Question arrays</b> (<code>[{subject, chapter, lesson, target_time_sec, ...}]</code>) and <b>Chapter maps</b> (<code>{subject, grade, chapters:[...]}</code> for Arabic, Social Studies, Science, English, German, or new Math grades).</p>
+    <form id="impF" class="flex flex-col gap-3">
+      <div class="grid sm:grid-cols-2 gap-2">
+        <label class="text-xs font-semibold">Assign questions to<select name="who" class="inp mt-1 text-sm"><option value="">All children in family</option>${kids().map(k => `<option value="${k.user_id}" ${k.user_id === kidId ? 'selected' : ''}>Only ${esc(k.display_name)} (G${k.grade || '?'})</option>`).join('')}</select></label>
+        <label class="text-xs font-semibold">Initial status<select name="status" class="inp mt-1 text-sm"><option value="review">Send to Review Queue first (recommended)</option><option value="approved">Approve immediately</option></select></label>
+      </div>
+      <label class="border-2 border-dashed border-indigo-200 rounded-xl p-3 text-center cursor-pointer hover:bg-indigo-50 text-xs font-bold text-indigo-700">📂 Choose one or more .json files <input id="impFile" type="file" accept=".json,application/json" multiple class="hidden"></label>
+      <textarea id="impTxt" rows="8" class="inp font-mono text-xs" placeholder='Paste JSON array [ { "subject": "science", "chapter": "sci6-ch1", "lesson": 0, "difficulty": 2, "target_time_sec": 45, ... } ] or chapter map { "subject": "arabic", "grade": 6, "chapters": [ ... ] }'></textarea>
+      <div id="impMsg" class="text-xs font-semibold"></div>
+      <div class="flex gap-2"><button class="btn bg-indigo-600 text-white flex-1">📥 Validate & Import</button><button type="button" data-x class="btn bg-slate-100 text-slate-700">Cancel</button></div>
+    </form></div>`;
+  document.body.appendChild(box);
+  const fileIn = box.querySelector('#impFile'), txt = box.querySelector('#impTxt'), msg = box.querySelector('#impMsg');
+  fileIn.onchange = async () => {
+    if (!fileIn.files.length) return;
+    const parts = [];
+    for (const f of fileIn.files) parts.push(await f.text());
+    if (parts.length === 1) txt.value = parts[0];
+    else {
+      const merged = [];
+      for (const p of parts) { try { const j = JSON.parse(p); if (Array.isArray(j)) merged.push(...j); } catch {} }
+      txt.value = merged.length ? JSON.stringify(merged, null, 2) : parts[0];
+    }
+    msg.className = 'text-xs font-semibold text-indigo-600'; msg.textContent = `Loaded ${fileIn.files.length} file(s) — click Validate & Import.`;
+  };
+  box.onclick = e => { if (e.target === box || e.target.closest('[data-x]')) box.remove(); };
+  box.querySelector('#impF').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target), raw = txt.value.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+    if (!raw) { msg.className = 'text-xs font-semibold text-rose-600'; msg.textContent = 'Paste JSON or pick a .json file first.'; return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch (err) { msg.className = 'text-xs font-semibold text-rose-600'; msg.textContent = 'Invalid JSON: ' + err.message; return; }
+    const btn = box.querySelector('#impF button'); btn.disabled = true; btn.textContent = '⏳ Importing…';
+    try {
+      // Case 1: Chapter Map ({ subject, grade, chapters: [...] } or { examples: [...] })
+      const maps = Array.isArray(parsed?.examples) ? parsed.examples : (parsed && !Array.isArray(parsed) && Array.isArray(parsed.chapters) ? [parsed] : null);
+      if (maps) {
+        const chRows = [];
+        maps.forEach(m => {
+          const s = String(m.subject || '').toLowerCase(), g = +m.grade || 6;
+          if (!['math', 'arabic', 'social', 'science', 'english', 'german'].includes(s)) throw new Error(`Unknown subject "${s}"`);
+          (m.chapters || []).forEach((c, i) => {
+            if (!c.id || !c.title || !Array.isArray(c.lessons)) throw new Error(`Invalid chapter entry at index ${i}`);
+            chRows.push({ subject: s, grade: g, chapter_id: String(c.id), num: +c.num || i + 1, term: +c.term || 1, icon: c.icon || '📘', title: String(c.title), lessons: c.lessons.map(String) });
+          });
+        });
+        const { error } = await sb.from('subject_chapters').upsert(chRows, { onConflict: 'family_id,subject,grade,chapter_id' });
+        if (error) throw error;
+        applySubjectChapters(chRows);
+        box.remove(); toast(`✓ Imported ${chRows.length} chapters! Now import questions for them.`); await loadAll(); renderDash(); return;
+      }
+      // Case 2: Question Array ([ ... ] or { questions: [ ... ] })
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.questions) ? parsed.questions : null);
+      if (!arr || !arr.length) throw new Error('Expected a JSON array of questions or a chapter map object.');
+      const st = fd.get('status') || 'review', who = fd.get('who') || null;
+      const qRows = arr.map((q, idx) => {
+        const prompt = String(q.prompt || '').trim(), answer = String(q.answer ?? '').trim(), chapter = String(q.chapter || '').trim();
+        if (!prompt || !answer || !chapter) throw new Error(`Question #${idx + 1} is missing chapter, prompt or answer.`);
+        const type = q.type === 'mcq' ? 'mcq' : 'input';
+        let options = null;
+        if (type === 'mcq') {
+          options = [...new Set((q.options || []).map(x => String(x).trim()).filter(Boolean))];
+          if (!options.includes(answer)) throw new Error(`Question #${idx + 1} MCQ answer "${answer}" is not in options.`);
+          if (options.length < 2) throw new Error(`Question #${idx + 1} needs at least 2 distinct MCQ options.`);
+        }
+        const diff = [1, 2, 3].includes(+q.difficulty) ? +q.difficulty : 2;
+        const tgt = Math.max(10, Math.min(600, +q.target_time_sec || (diff === 1 ? 30 : diff === 3 ? 75 : 45)));
+        const cObj = D.findChapter(chapter);
+        return {
+          subject: String(q.subject || cObj?.subject || 'math').toLowerCase(),
+          grade: +q.grade || cObj?.grade || kidGrade(),
+          chapter, lesson: Math.max(0, +q.lesson || 0), difficulty: diff, target_time_sec: tgt,
+          type, prompt: prompt.slice(0, 400), answer: answer.slice(0, 60), options,
+          steps: (Array.isArray(q.steps) && q.steps.length ? q.steps : ['Read carefully and work step by step.', 'Check your calculation.', `Answer: ${answer}`]).map(s => String(s).trim().slice(0, 200)),
+          visual: q.visual && typeof q.visual === 'object' ? q.visual : null,
+          source_ref: q.source_ref ? String(q.source_ref).slice(0, 120) : null,
+          source: 'notebooklm', status: st, active: true, student_id: who,
+        };
+      });
+      for (let i = 0; i < qRows.length; i += 100) {
+        const { error } = await sb.from('custom_questions').insert(qRows.slice(i, i + 100));
+        if (error) throw error;
+      }
+      box.remove(); probsEl = null; await loadAll(); await loadProbs(); renderDash();
+      toast(`✓ Imported ${qRows.length} questions (${st === 'approved' ? 'approved & live' : 'in review queue'})!`);
+    } catch (err) {
+      btn.disabled = false; btn.textContent = '📥 Validate & Import';
+      msg.className = 'text-xs font-semibold text-rose-600'; msg.textContent = '⚠️ ' + (err.message || err);
+    }
+  };
+}
+
 function wireTop() {
-  document.querySelectorAll('[data-kid]').forEach(b => b.onclick = async () => { pickKid(b.dataset.kid); await loadAll(); await loadProbs(); renderDash(); if (typeof drawProbs === 'function') drawProbs(); if (chatOn) { drawThread(); fabBadge(); } });
+  document.querySelectorAll('[data-kid]').forEach(b => b.onclick = async () => { pickKid(b.dataset.kid); await loadAll(); await loadProbs(); probsEl = null; renderDash(); if (chatOn) { drawThread(); fabBadge(); } });
+  document.querySelectorAll('[data-msubj]').forEach(b => b.onclick = () => { monSubj = b.dataset.msubj; try { localStorage.setItem('monitor_subj', monSubj); } catch {} probsEl = null; renderDash(); });
+  document.querySelectorAll('[data-openimport]').forEach(b => b.onclick = openImportModal);
   document.querySelectorAll('[data-addkid]').forEach(b => b.onclick = () => { showTab('control'); setTimeout(() => $('#addKidF [name=name]')?.focus(), 50); });
   document.querySelectorAll('[data-goprob]').forEach(b => b.onclick = () => showTab('problems'));
   document.querySelectorAll('[data-mtab]').forEach(b => b.onclick = () => showTab(b.dataset.mtab));
   if ($('#myAv')) $('#myAv').onclick = openAvatar;
   $('#refresh').onclick = async () => { if (DB.configured) { await Promise.all([loadAll(), loadProbs(), chatOn ? Chat.load() : null]); probsEl = null; if (chatOn) { drawThread(true); fabBadge(); } } else rows = localRows(); renderDash(); };
-  $('#csv').onclick = () => { const cols = ['created_at', 'mode', 'chapter', 'lesson', 'question', 'user_answer', 'correct_answer', 'is_correct', 'first_try', 'hint_used', 'tries', 'time_ms']; const csv = [cols.join(',')].concat(rows.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = `joury-math-${dkey(Date.now())}.csv`; a.click(); };
+  $('#csv').onclick = () => { const cols = ['created_at', 'subject', 'mode', 'chapter', 'lesson', 'question', 'user_answer', 'correct_answer', 'is_correct', 'first_try', 'hint_used', 'tries', 'time_ms', 'target_ms']; const csv = [cols.join(',')].concat(rows.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = `studypal-${dkey(Date.now())}.csv`; a.click(); };
   if ($('#out')) $('#out').onclick = async () => { await sb.auth.signOut(); location.reload(); };
 }
-function lessonOpts() { const c = ch($('#qCh').value); $('#qL').innerHTML = c.lessons.map((l, i) => `<option value="${i}">L${i + 1} ${esc(l)}</option>`).join(''); }
+function lessonOpts() { if (!$('#qCh') || !$('#qL')) return; const c = ch($('#qCh').value); $('#qL').innerHTML = (c.lessons || []).map((l, i) => `<option value="${i}">L${i + 1} ${esc(l)}</option>`).join(''); }
 function wireFamily() {
   const reloadFam = async (msg) => { family = await DB.family(); pickKid(); if (msg) toast(msg); await loadAll(); renderDash(); };
   const f1 = $('#addKidF'); if (f1) f1.onsubmit = async e => { e.preventDefault(); const d = new FormData(f1); const btn = f1.querySelector('button'); btn.disabled = true; btn.textContent = '⏳ Creating…';
@@ -638,13 +794,19 @@ function wireForms() {
   $('#qType').onchange = e => $('#optsBox').classList.toggle('hidden', e.target.value !== 'mcq');
   $('#focusF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target), rtag = (control?.mission_id || '').match(/^(r\d+:)/)?.[1] || ''; await save('control', { focus_chapter: f.get('ch') || null, focus_note: f.get('note') || null, mission_points: f.get('ch') ? Math.max(0, +f.get('pts') || 0) : 0, mission_id: f.get('ch') ? rtag + 'm' + Date.now() : (rtag || null), updated_at: new Date().toISOString() }, 'Mission sent ✓'); };
   if ($('#resetBtn')) $('#resetBtn').onclick = resetProgress;
-  $('#unlockF').onsubmit = async e => { e.preventDefault(); await save('control', { unlocked: new FormData(e.target).getAll('u'), updated_at: new Date().toISOString() }, 'Chapters updated ✓'); };
+  $('#unlockF').onsubmit = async e => {
+    e.preventDefault();
+    const sChIds = new Set(curChapters().map(c => c.id)), otherUnl = (control?.unlocked || []).filter(id => !sChIds.has(id));
+    const picked = new FormData(e.target).getAll('u');
+    await save('control', { unlocked: [...new Set([...otherUnl, ...picked])], updated_at: new Date().toISOString() }, 'Chapters updated ✓');
+  };
   $('#qF').onsubmit = async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); let visual = null; const vp = (f.vp || '').split(',').map(s => s.trim()).filter(Boolean);
     if (f.vis === 'numberline' && vp.length >= 2) { const [mn, mx, mk] = vp.map(Number); visual = { type: 'numberline', min: mn, max: mx, step: (mx - mn) / 10, points: isNaN(mk) ? [] : [{ v: mk, label: String(mk), color: '#4F46E5' }] }; }
     if (f.vis === 'placevalue' && vp[0]) visual = { type: 'placevalue', ...pvCfg(vp[0]) };
     if (f.vis === 'areagrid' && vp.length >= 2) visual = { type: 'areagrid', colHeads: vp, rowHeads: ['bar'], cells: [vp], summary: `total = ${vp.reduce((s, x) => s + (+x || 0), 0)}` };
-    const row = { chapter: f.chapter, lesson: +f.lesson, type: f.type, prompt: f.prompt.trim(), answer: f.answer.trim(), options: f.type === 'mcq' ? [f.answer, f.o1, f.o2, f.o3].map(s => (s || '').trim()).filter(Boolean) : null, steps: [f.s1, f.s2, f.s3].map(s => (s || '').trim()).filter(Boolean), visual };
+    const cObj = D.findChapter(f.chapter);
+    const row = { subject: cObj?.subject || activeSubj(), grade: cObj?.grade || kidGrade(), chapter: f.chapter, lesson: +f.lesson || 0, difficulty: +f.difficulty || 2, target_time_sec: Math.max(10, +f.target_time_sec || 45), type: f.type, prompt: f.prompt.trim(), answer: f.answer.trim(), options: f.type === 'mcq' ? [f.answer, f.o1, f.o2, f.o3].map(s => (s || '').trim()).filter(Boolean) : null, steps: [f.s1, f.s2, f.s3].map(s => (s || '').trim()).filter(Boolean), visual };
     if (row.type === 'mcq' && row.options.length < 2) return alert('Add at least one wrong option.');
     row.student_id = kidId || null; const { error } = await sb.from('custom_questions').insert(row); if (error) return alert(error.message);
     toast('Question pushed ✓'); await loadAll(); renderDash();

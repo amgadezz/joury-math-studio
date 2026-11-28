@@ -37,6 +37,7 @@ create index if not exists attempts_created_idx on attempts (created_at desc);
 alter table attempts add column if not exists family_id uuid references families(id) on delete cascade;
 alter table attempts add column if not exists student_id uuid references auth.users(id) on delete cascade;
 alter table attempts add column if not exists subject text not null default 'math';
+alter table attempts add column if not exists target_ms int;
 create index if not exists attempts_student_idx on attempts (student_id, created_at desc);
 
 -- legacy single-row control (kept only so the migration can copy it); per-child settings live in kid_control
@@ -76,6 +77,25 @@ alter table custom_questions add column if not exists difficulty int check (diff
 alter table custom_questions add column if not exists family_id uuid references families(id) on delete cascade;
 alter table custom_questions add column if not exists student_id uuid references auth.users(id) on delete cascade;   -- null = every child in the family
 alter table custom_questions add column if not exists subject text not null default 'math';
+alter table custom_questions add column if not exists grade int check (grade between 1 and 12);
+alter table custom_questions add column if not exists target_time_sec int check (target_time_sec between 5 and 900);
+alter table custom_questions add column if not exists source_ref text;
+
+-- dynamic chapter maps for new subjects & grades (imported from NotebookLM Prompt C)
+create table if not exists subject_chapters (
+  id bigint generated always as identity primary key,
+  created_at timestamptz default now(),
+  family_id uuid references families(id) on delete cascade,
+  subject text not null check (subject in ('math','arabic','social','science','english','german')),
+  grade int not null check (grade between 1 and 12),
+  chapter_id text not null,
+  num int not null default 1,
+  term int not null default 1,
+  icon text not null default '📘',
+  title text not null,
+  lessons text[] not null default '{}',
+  unique (family_id, subject, grade, chapter_id)
+);
 
 create table if not exists milestones (
   id bigint generated always as identity primary key,
@@ -350,13 +370,19 @@ alter table wishlist enable row level security;
 alter table messages enable row level security;
 alter table problem_images enable row level security;
 alter table problem_solutions enable row level security;
+alter table subject_chapters enable row level security;
 
 -- drop every older policy so nothing family-blind survives
 do $$ declare r record; begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public'
-    and tablename in ('families','profiles','attempts','control','kid_control','custom_questions','milestones','wishlist','messages','problem_images','problem_solutions')
+    and tablename in ('families','profiles','attempts','control','kid_control','custom_questions','milestones','wishlist','messages','problem_images','problem_solutions','subject_chapters')
   loop execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename); end loop;
 end $$;
+
+drop trigger if exists subject_chapters_stamp on subject_chapters;
+create trigger subject_chapters_stamp before insert on subject_chapters for each row execute function stamp_family();
+create policy "fam chapters read" on subject_chapters for select to authenticated using (family_id = public.my_family());
+create policy "fam chapters manage" on subject_chapters for all to authenticated using (public.app_role() = 'parent' and family_id = public.my_family()) with check (public.app_role() = 'parent');
 
 create policy "fam families read" on families for select to authenticated using (id = public.my_family());
 create policy "fam families rename" on families for update to authenticated using (id = public.my_family() and public.app_role() = 'parent') with check (id = public.my_family());
@@ -425,6 +451,7 @@ do $$ begin alter publication supabase_realtime add table problem_images; except
 do $$ begin alter publication supabase_realtime add table problem_solutions; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table kid_control; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table profiles; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table subject_chapters; exception when duplicate_object then null; end $$;
 
 -- ============ STARTER MILESTONES (per family) ============
 insert into milestones (title, points, max_egp, family_id)

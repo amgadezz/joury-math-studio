@@ -13,15 +13,16 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="avatar.js?v=202611272356"></script>
+<script src="avatar.js?v=202611281540"></script>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611272356"></script>
-<script src="app-data.js?v=202611272356"></script>
-<script src="app-data-phase2.js?v=202611272356"></script>
-<script src="db.js?v=202611272356"></script>
-<script src="messages.js?v=202611272356"></script>
+<script src="config.js?v=202611281540"></script>
+<script src="app-data.js?v=202611281540"></script>
+<script src="app-data-phase2.js?v=202611281540"></script>
+<script src="app-data-subjects.js?v=202611281540"></script>
+<script src="db.js?v=202611281540"></script>
+<script src="messages.js?v=202611281540"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; min-height: 100vh; background-attachment: fixed !important; }
   .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
@@ -64,29 +65,52 @@ const sessionId = Math.random().toString(36).slice(2, 10);
 let RW = null; // rewards: { milestones, wishes, earned }
 let view = { name: 'home' }, quiz = null, syncState = DB.configured ? 'sync' : 'local';
 
-const unlocked = () => (S.control && Array.isArray(S.control.unlocked) && S.control.unlocked.length) ? S.control.unlocked : TERM1;
+const kidGrade = () => DB.me()?.grade || 6;
+const subjOn = id => !DB.configured || (DB.me()?.subjects || ['math']).includes(id);
+const subjReady = id => subjOn(id) && D.subjectReady(id, kidGrade(), S.custom);
+function curSubj() {
+  if (S.subject && subjReady(S.subject)) return S.subject;
+  const ready = ['math', 'science', 'arabic', 'social', 'english', 'german'].find(subjReady);
+  S.subject = ready || 'math';
+  return S.subject;
+}
+const curChapters = () => D.chaptersFor(curSubj(), kidGrade());
+const curTerm1 = () => { const chs = curChapters(), t1 = chs.filter(c => c.term === 1).map(c => c.id); return t1.length ? t1 : chs.map(c => c.id); };
+const unlocked = () => {
+  const chs = curChapters(), ids = new Set(chs.map(c => c.id));
+  const ctl = (S.control && Array.isArray(S.control.unlocked)) ? S.control.unlocked.filter(id => ids.has(id)) : [];
+  return ctl.length ? ctl : curTerm1();
+};
 const customFor = ch => (S.custom || []).filter(q => q.chapter === ch);
 const playable = ch => D.hasGenerator(ch) || customFor(ch).length > 0;
 const chStat = ch => S.stats[ch] || (S.stats[ch] = { a: 0, c: 0, lessons: {} });
 const pct = (c, a) => a ? Math.round(100 * c / a) : 0;
 const dueMistakes = () => S.mistakes.filter(m => m.due <= Date.now());
-const chapter = id => D.CHAPTERS.find(c => c.id === id);
-const prog = ch => D.chapterProgress(ch, S.stats[ch]?.lessons, (S.custom || []).filter(q => q.chapter === ch).map(q => q.lesson));
+const chapter = id => D.findChapter(id) || { id, num: '?', term: 1, icon: '📘', title: id, lessons: [] };
+const prog = ch => D.chapterProgress(ch, S.stats[ch]?.lessons, (S.custom || []).filter(q => q.chapter === ch).map(q => q.lesson)) || { lessons: [], available: 0, progress: 0, accuracy: null, attempts: 0, completeLessons: 0 };
 const mastered = ch => { const P = prog(ch); return P.progress >= 100 && P.accuracy >= 80; };
+
+function applySubjectChapters(rows) {
+  const byKey = {};
+  (rows || []).forEach(r => { const k = `${r.subject}:${r.grade}`; (byKey[k] = byKey[k] || []).push({ id: r.chapter_id, num: r.num, term: r.term, icon: r.icon, title: r.title, lessons: r.lessons }); });
+  Object.entries(byKey).forEach(([k, list]) => { const [s, g] = k.split(':'); D.registerCurriculum(s, +g, list, true); });
+}
+if (S.subjectChapters) applySubjectChapters(S.subjectChapters);
 
 // ---------- cloud ----------
 async function pullCloud() {
   if (!DB.configured) return;
   try {
     await DB.whoami();   // picks up subjects / grade a parent just changed
-    const [ctl, qs] = await Promise.all([DB.getControl(), DB.getCustomQuestions()]);
+    const [ctl, qs, schs] = await Promise.all([DB.getControl(), DB.getCustomQuestions(), DB.getSubjectChapters()]);
+    if (schs && schs.length) { S.subjectChapters = schs; applySubjectChapters(schs); }
     let didReset = false;
     if (ctl) {
       const rtag = (ctl.mission_id || '').match(/^(r\d+):/)?.[1] || null;
       if (rtag && S.resetTag !== rtag) {
         DB.clearQueue();
         const av = S.av, locked = (Avatar.THEMES[S.theme]?.level || 0) > 1, theme = locked ? 'classic' : S.theme;
-        S = Object.assign(fresh(), { av, theme, resetTag: rtag, lastLv: 1 });
+        S = Object.assign(fresh(), { av, theme, resetTag: rtag, lastLv: 1, subjectChapters: S.subjectChapters });
         if (locked) { Avatar.applyTheme(theme); saveLook(); }
         RW = null; editWish = null; quiz = null;
         if (!NAV_VIEWS.includes(view.name)) view = { name: 'home' };
@@ -94,7 +118,7 @@ async function pullCloud() {
       }
       S.control = ctl;
     }
-    S.custom = (qs || []).map(q => ({ id: 'c' + q.id, chapter: q.chapter, lesson: q.lesson || 0, difficulty: q.difficulty || 2, type: q.type, prompt: q.prompt, answer: q.answer, options: q.type === 'mcq' ? (q.options || []).filter(Boolean) : undefined, steps: (q.steps || []).filter(Boolean), visual: q.visual, custom: true }));
+    S.custom = (qs || []).map(q => ({ id: 'c' + q.id, subject: q.subject || D.findChapter(q.chapter)?.subject || 'math', grade: q.grade || D.findChapter(q.chapter)?.grade || 6, chapter: q.chapter, lesson: q.lesson || 0, difficulty: q.difficulty || 2, target_time_sec: D.defaultTargetSec(q), type: q.type, prompt: q.prompt, answer: q.answer, options: q.type === 'mcq' ? (q.options || []).filter(Boolean) : undefined, steps: (q.steps || []).filter(Boolean), visual: q.visual, custom: true }));
     persist(); setSync((await DB.flush()).ok ? 'ok' : 'offline');
     await loadRewards();
     if (didReset) { if (chatReady) loadChat(); if (help.ready) loadHelp(); render(); }
@@ -135,14 +159,16 @@ function record(q, userAns, ok, firstTry, mode) {
     if (firstTry) { ex.level++; if (ex.level >= 3) S.mistakes = S.mistakes.filter(m => m !== ex); else ex.due = Date.now() + (ex.level === 1 ? 1 : 3) * DAY; }
     else { ex.level = 0; ex.due = Date.now() + DAY; }
   } else if (!firstTry && !ex) S.mistakes.push({ q: strip(q), level: 0, due: Date.now(), added: Date.now() });
-  const row = { session_id: sessionId, mode, chapter: q.chapter, lesson: q.lesson, question: q.prompt, user_answer: String(userAns), correct_answer: String(q.answer), is_correct: ok, first_try: firstTry, hint_used: !!quiz.hint, tries: quiz.tries, time_ms: Date.now() - quiz.t0, xp, created_at: new Date().toISOString() };
+  const elapsedMs = Date.now() - quiz.t0, targetMs = D.defaultTargetSec(q) * 1000;
+  quiz.lastTimeMs = elapsedMs; quiz.lastTargetMs = targetMs;
+  const row = { session_id: sessionId, subject: q.subject || chapter(q.chapter)?.subject || curSubj(), mode, chapter: q.chapter, lesson: q.lesson, question: q.prompt, user_answer: String(userAns), correct_answer: String(q.answer), is_correct: ok, first_try: firstTry, hint_used: !!quiz.hint, tries: quiz.tries, time_ms: elapsedMs, target_ms: targetMs, xp, created_at: new Date().toISOString() };
   S.log.push(row); if (S.log.length > 3000) S.log = S.log.slice(-3000);
   persist();
   if (DB.configured) DB.logAttempt(row).then(r => setSync(r.ok ? 'ok' : 'offline'));
   checkLevelUp();
   return xp;
 }
-const strip = q => ({ id: q.id, chapter: q.chapter, lesson: q.lesson, type: q.type, prompt: q.prompt, answer: q.answer, options: q.options, accept: q.accept, steps: q.steps, visual: q.visual });
+const strip = q => ({ id: q.id, subject: q.subject, grade: q.grade, chapter: q.chapter, lesson: q.lesson, difficulty: q.difficulty, target_time_sec: D.defaultTargetSec(q), type: q.type, prompt: q.prompt, answer: q.answer, options: q.options, accept: q.accept, steps: q.steps, visual: q.visual });
 
 // ---------- quiz builders ----------
 function buildPractice(ch, lesson) {
@@ -266,18 +292,16 @@ const SUBJECTS = [
   { id: 'english', name: 'English', icon: '📘', color: 'from-blue-50 to-indigo-50' },
   { id: 'german', name: 'German', sub: 'Deutsch', icon: '📙', color: 'from-rose-50 to-amber-50' },
 ];
-const MATH_BANK_GRADES = [6];   // grades that have built-in Math questions so far
-const subjOn = id => !DB.configured || (DB.me()?.subjects || []).includes(id);
-const kidGrade = () => DB.me()?.grade || 6;
-const mathReady = () => subjOn('math') && MATH_BANK_GRADES.includes(kidGrade());
+const anySubjectReady = () => SUBJECTS.some(s => subjReady(s.id));
 function subjectTiles() {
+  const active = curSubj();
   return `<section class="mb-4"><div class="flex items-center justify-between mb-2"><h2 class="font-extrabold">📚 My subjects</h2>${DB.configured ? `<span class="text-xs font-semibold text-slate-400">Grade ${kidGrade()}</span>` : ''}</div>
     <div class="grid grid-cols-3 md:grid-cols-6 gap-2">${SUBJECTS.map(s => {
-      const on = subjOn(s.id), ready = s.id === 'math' && mathReady();
-      const state = !on ? '🔒 Ask a parent' : ready ? 'Practise ›' : s.id === 'math' ? `Grade ${kidGrade()}: soon` : 'Coming soon';
-      return `<button ${ready ? 'data-go="chapters"' : `data-subj="${s.id}"`} class="card p-3 text-center bg-gradient-to-br ${on ? s.color : 'from-slate-50 to-slate-100'} ${on ? '' : 'opacity-60 grayscale'} border-2 ${ready ? 'border-indigo-200' : 'border-transparent'}">
+      const on = subjOn(s.id), ready = subjReady(s.id), sel = ready && active === s.id;
+      const state = !on ? '🔒 Ask a parent' : sel ? '✓ Active ›' : ready ? 'Practise ›' : 'Coming soon';
+      return `<button data-subj="${s.id}" data-ready="${ready ? '1' : ''}" class="card p-3 text-center bg-gradient-to-br ${on ? s.color : 'from-slate-50 to-slate-100'} ${on ? '' : 'opacity-60 grayscale'} border-2 ${sel ? 'border-indigo-600 ring-2 ring-indigo-200' : ready ? 'border-indigo-200' : 'border-transparent'}">
         <div class="text-3xl">${s.icon}</div><div class="font-extrabold text-sm mt-1 leading-tight">${s.name}</div>${s.sub ? `<div class="text-[11px] text-slate-500" dir="auto">${s.sub}</div>` : ''}
-        <div class="text-[11px] font-bold mt-1 ${ready ? 'text-indigo-600' : on ? 'text-amber-600' : 'text-slate-400'}">${state}</div></button>`; }).join('')}</div></section>`;
+        <div class="text-[11px] font-bold mt-1 ${sel ? 'text-indigo-700' : ready ? 'text-indigo-600' : on ? 'text-amber-600' : 'text-slate-400'}">${state}</div></button>`; }).join('')}</div></section>`;
 }
 function nextLesson() {
   let best = null;
@@ -289,14 +313,15 @@ function nextLesson() {
   return best;
 }
 function homeView() {
-  const ctl = S.control, fc = ctl?.focus_chapter && chapter(ctl.focus_chapter), due = dueMistakes().length, d = dayState();
-  const ready = Math.round(TERM1.reduce((sum, id) => sum + prog(id).progress, 0) / TERM1.length), nx = nextLesson(), T = D.LESSON_TARGET;
+  const ctl = S.control, fc = ctl?.focus_chapter && D.findChapter(ctl.focus_chapter), due = dueMistakes().length, d = dayState();
+  const t1 = curTerm1(), ready = t1.length ? Math.round(t1.reduce((sum, id) => sum + prog(id).progress, 0) / t1.length) : 0, nx = nextLesson(), T = D.LESSON_TARGET;
+  const sMeta = SUBJECTS.find(s => s.id === curSubj()) || SUBJECTS[0];
   const mission = fc ? `<button data-chapter="${fc.id}" class="w-full text-left card p-4 mb-4 border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50 pop">
       <div class="flex items-center justify-between gap-2"><span class="text-xs font-extrabold text-amber-800 uppercase tracking-wide">🌟 Special mission</span>${missionPts() ? `<span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${missionDone() ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-900'}">${missionDone() ? '✓ +' + missionPts() + ' earned' : '+' + missionPts() + ' XP & 💎'}</span>` : ''}</div>
       <div class="text-base font-extrabold mt-1.5">${fc.icon} Ch ${fc.num}: ${esc(fc.title)}</div>${ctl.focus_note ? `<div class="text-xs text-slate-600 mt-0.5 italic">"${esc(ctl.focus_note)}"</div>` : ''}
       <div class="btn mt-3 grid place-items-center ${missionDone() ? 'bg-emerald-600' : 'bg-amber-500'} text-white text-sm">${missionDone() ? 'Mission complete! Play again →' : '▶ Start mission round (10 Qs)'}</div></button>` : '';
   const adventure = nx ? (() => { const c = chapter(nx.id), L = nx.L, left = T - L.done;
-    return `<div class="card p-4 mb-4 border-l-4 border-indigo-500"><div class="flex items-center justify-between text-xs font-bold text-slate-500"><span>🗺️ CONTINUE YOUR ADVENTURE</span><span class="text-emerald-600 font-extrabold">${left} to master</span></div>
+    return `<div class="card p-4 mb-4 border-l-4 border-indigo-500"><div class="flex items-center justify-between text-xs font-bold text-slate-500"><span>🗺️ CONTINUE ${sMeta.name.toUpperCase()}</span><span class="text-emerald-600 font-extrabold">${left} to master</span></div>
       <div class="flex items-center gap-3 mt-2"><div class="w-12 h-12 rounded-2xl bg-indigo-50 grid place-items-center text-2xl shrink-0">${c.icon}</div><div class="flex-1 min-w-0">
         <div class="font-extrabold text-sm truncate">Ch ${c.num} · L${L.i + 1}: ${esc(L.name)}</div><div class="text-xs text-slate-500 mt-0.5"><b>${L.done} / ${T}</b> first-try answers${L.a ? ` · only <b>${left} more</b> to master!` : ' · let\'s start!'}</div>
         <div class="h-2 bg-slate-100 rounded-full overflow-hidden mt-1.5"><div class="h-full bg-indigo-500" style="width:${L.progress}%"></div></div></div></div>
@@ -316,17 +341,19 @@ function homeView() {
   const tiles = `<div class="grid grid-cols-2 gap-3 mb-4">
     <button data-act="mistakes" class="card p-3.5 text-left border-2 ${due ? 'border-rose-200' : 'border-transparent'}"><div class="flex items-center justify-between"><span class="text-2xl">🔧</span>${due ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">${due} ready</span>` : ''}</div><div class="font-extrabold text-sm mt-1.5">Fix My Mistakes</div><div class="text-xs text-slate-500 mt-0.5">${due ? 'Fixing counts for your quest!' : S.mistakes.length ? 'All caught up ✓' : 'Nothing to fix yet'}</div></button>
     <button data-act="mock" class="card p-3.5 text-left border-2 border-transparent"><div class="flex items-center justify-between"><span class="text-2xl">🏰</span>${S.bestMock != null ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Best ${S.bestMock}%</span>` : ''}</div><div class="font-extrabold text-sm mt-1.5">Boss Mock Exam</div><div class="text-xs text-slate-500 mt-0.5">15 or 25 questions</div></button></div>`;
-  const chaptersBtn = `<button data-go="chapters" class="w-full card p-4 mb-4 flex items-center gap-3 text-left"><span class="text-3xl">📚</span><div class="flex-1"><div class="font-extrabold">Chapters</div><div class="text-sm text-slate-500">Term 1 readiness <b>${ready}%</b> · ${TERM1.filter(id => prog(id).progress >= 100).length}/${TERM1.length} complete</div></div><span class="text-slate-300 text-xl">›</span></button>`;
-  if (!mathReady()) return `${header()}${subjectTiles()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${dreamGoal()}${subjOn('math') ? helpCard() : ''}</div><div>${chatCard()}</div></div>`;
+  const chaptersBtn = `<button data-go="chapters" class="w-full card p-4 mb-4 flex items-center gap-3 text-left"><span class="text-3xl">${sMeta.icon}</span><div class="flex-1"><div class="font-extrabold">${sMeta.name} Chapters</div><div class="text-sm text-slate-500">Term 1 readiness <b>${ready}%</b> · ${t1.filter(id => prog(id).progress >= 100).length}/${t1.length} complete</div></div><span class="text-slate-300 text-xl">›</span></button>`;
+  if (!anySubjectReady()) return `${header()}${subjectTiles()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${dreamGoal()}${subjOn('math') ? helpCard() : ''}</div><div>${chatCard()}</div></div>`;
   return `${header()}${subjectTiles()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${mission}${adventure}${chests}</div><div>${quests}${tiles}${dreamGoal()}${helpCard()}${chatCard()}${chaptersBtn}</div></div>`;
 }
 
 let chTerm = 'now';
 function chaptersView() {
-  if (!mathReady()) return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">📚 Chapters</h1></div>${subjectTiles()}<div class="card p-5 text-center text-slate-500">${subjOn('math') ? `Math for Grade ${kidGrade()} is coming soon! 🚀` : 'Ask a parent to switch on a subject for you 🙂'}</div>`;
-  const open = D.CHAPTERS.filter(c => TERM1.includes(c.id) || unlocked().includes(c.id)), later = D.CHAPTERS.filter(c => !open.includes(c));
+  if (!anySubjectReady()) return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">📚 Chapters</h1></div>${subjectTiles()}<div class="card p-5 text-center text-slate-500">Ask a parent to switch on a subject or import material for Grade ${kidGrade()} 🙂</div>`;
+  const sMeta = SUBJECTS.find(s => s.id === curSubj()) || SUBJECTS[0], chs = curChapters(), t1 = curTerm1(), unl = unlocked();
+  const open = chs.filter(c => t1.includes(c.id) || unl.includes(c.id)), later = chs.filter(c => !open.includes(c));
   const list = chTerm === 'now' ? open : later;
-  return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">📚 Chapters</h1></div>
+  return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">${sMeta.icon} ${sMeta.name} · Chapters</h1></div>
+  ${subjectTiles()}
   <div class="grid grid-cols-2 gap-1 p-1 bg-white card mb-4 sticky top-2 z-20 md:max-w-md">${[['now', `✏️ My chapters (${open.length})`], ['later', `🔒 Later (${later.length})`]].map(([k, l]) => `<button data-chterm="${k}" class="py-2.5 rounded-2xl text-sm font-bold ${chTerm === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>
   <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">${list.map(chapterCard).join('') || '<div class="col-span-2 text-center text-slate-400 py-8">Nothing here yet</div>'}</div>`;
 }
@@ -472,32 +499,33 @@ function quizView() {
     input = `<form id="ansForm" class="flex gap-2"><input id="ans" ${done ? 'disabled' : ''} autocomplete="off" inputmode="${numeric ? 'decimal' : 'text'}" class="flex-1 min-w-0 border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-2xl font-bold ${ph === 'retry' ? 'shake border-amber-400' : ''}" style="min-height:60px" placeholder="Your answer"><button ${done ? 'disabled' : ''} class="btn bg-indigo-600 text-white px-6 text-lg disabled:opacity-40">Check</button></form>
     ${!numeric && !done ? '<div class="text-xs text-slate-400 mt-2">Tip: use - for negative numbers</div>' : ''}`;
   }
-  const vis = D.renderVisualSVG(q.visual);
+  const vis = D.renderVisualSVG(q.visual), tgtSec = D.defaultTargetSec(q), tookSec = quiz.lastTimeMs != null ? Math.max(1, Math.round(quiz.lastTimeMs / 1000)) : null;
   let fb = '';
   if (ph === 'hint') fb = `<div class="card p-4 mt-4 border-2 border-indigo-100 pop"><div class="font-bold text-indigo-700 mb-2">💡 Visual hint</div>${vis}<p class="mt-3 font-medium">${esc(q.steps[0])}</p></div>`;
   if (ph === 'retry') fb = `<div class="card p-4 mt-4 border-2 border-amber-300 bg-amber-50 pop"><div class="font-extrabold text-amber-800 text-lg">Not quite — let's see how 💡</div><div class="bg-white rounded-xl p-2 my-3">${vis}</div><p class="font-medium">${esc(q.steps[0])}</p><p class="mt-2 font-bold text-amber-800">You've got one more try! 💪</p></div>`;
-  if (ph === 'right') fb = `<div class="card p-4 mt-4 border-2 border-emerald-300 bg-emerald-50 pop"><div class="font-extrabold text-emerald-700 text-xl">${pick(['Brilliant! 🌟', 'Awesome! 🎉', 'You got it! ✨', 'Super star! ⭐', 'Perfect! 💯'])} <span class="text-base">+${quiz.lastXp} XP</span></div>
+  if (ph === 'right') fb = `<div class="card p-4 mt-4 border-2 border-emerald-300 bg-emerald-50 pop"><div class="flex flex-wrap items-center justify-between gap-2"><div class="font-extrabold text-emerald-700 text-xl">${pick(['Brilliant! 🌟', 'Awesome! 🎉', 'You got it! ✨', 'Super star! ⭐', 'Perfect! 💯'])} <span class="text-base">+${quiz.lastXp} XP</span></div>${tookSec != null ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full ${tookSec <= tgtSec ? 'bg-emerald-200 text-emerald-900' : 'bg-white text-slate-600'}">⏱ ${tookSec}s${tookSec <= tgtSec ? ' · ⚡ Fast!' : ` (goal ${tgtSec}s)`}</span>` : ''}</div>
       <details class="mt-2"><summary class="font-semibold text-emerald-800 cursor-pointer py-2">Show me how</summary><div class="bg-white rounded-xl p-2 my-2">${vis}</div>${stepsList(q)}</details></div>`;
   if (ph === 'reveal') fb = `<div class="card p-4 mt-4 border-2 border-rose-200 bg-rose-50 pop"><div class="font-extrabold text-rose-700 text-lg">The answer is ${esc(q.answer)}</div><div class="text-sm text-rose-700">No worries — it's saved in Fix My Mistakes so you can try again later.</div><div class="bg-white rounded-xl p-2 my-3">${vis}</div>${stepsList(q)}</div>`;
   const kw = q.keyword ? `<div class="mt-3 inline-block text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-full">🔑 Keyword clue: ${esc(q.keyword)}</div>` : '';
   return `<div class="flex items-center gap-3 py-4"><button data-act="quit" class="btn px-4 bg-white card" aria-label="Quit">✕</button>
     <div class="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-indigo-500 transition-all" style="width:${(quiz.i + (done ? 1 : 0)) / N * 100}%"></div></div><span class="text-sm font-bold text-slate-500">${quiz.i + 1}/${N}</span></div>
   <div class="card p-5">
-    <div class="flex items-center justify-between mb-3"><span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full">${c.icon} Ch ${c.num} · ${esc(c.lessons[q.lesson] || c.title)}</span>${q.custom ? '<span class="text-xs font-bold bg-pink-50 text-pink-700 px-2.5 py-1 rounded-full ml-1">👪 From your parents</span>' : ''}${!mock && ph === 'ask' ? `<button data-act="hint" class="text-sm font-bold text-amber-600 px-2 py-2">💡 Hint</button>` : ''}</div>
-    <p class="text-xl font-bold leading-relaxed mb-5">${esc(q.prompt)}</p>${kw ? kw + '<div class="h-4"></div>' : ''}
+    <div class="flex flex-wrap items-center justify-between gap-1.5 mb-3"><span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full">${c.icon} Ch ${c.num} · ${esc(c.lessons[q.lesson] || c.title)}</span><div class="flex items-center gap-1.5"><span class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full" title="Target time">⏱ ${tgtSec}s</span>${q.custom ? '<span class="text-xs font-bold bg-pink-50 text-pink-700 px-2.5 py-1 rounded-full">👪 Parent</span>' : ''}${!mock && ph === 'ask' ? `<button data-act="hint" class="text-sm font-bold text-amber-600 px-2 py-1">💡 Hint</button>` : ''}</div></div>
+    <p class="text-xl font-bold leading-relaxed mb-5" dir="auto">${esc(q.prompt)}</p>${kw ? kw + '<div class="h-4"></div>' : ''}
     ${input}
   </div>
   ${fb}
   ${done ? `<button data-act="next" class="btn w-full mt-4 bg-indigo-600 text-white text-lg">${quiz.i + 1 < N ? 'Next question →' : 'See results 🎉'}</button>` : ''}`;
 }
-const stepsList = q => `<ol class="flex flex-col gap-2 mt-2">${q.steps.map((s, i) => `<li class="flex gap-3"><span class="w-7 h-7 shrink-0 rounded-full bg-amber-400 text-white font-bold grid place-items-center text-sm">${i + 1}</span><span class="pt-0.5">${esc(s)}</span></li>`).join('')}</ol>`;
+const stepsList = q => `<ol class="flex flex-col gap-2 mt-2">${q.steps.map((s, i) => `<li class="flex gap-3"><span class="w-7 h-7 shrink-0 rounded-full bg-amber-400 text-white font-bold grid place-items-center text-sm">${i + 1}</span><span class="pt-0.5" dir="auto">${esc(s)}</span></li>`).join('')}</ol>`;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
 function resultView() {
   const r = quiz.results, ok = r.filter(x => x.firstTry).length, p = pct(ok, r.length), missed = r.filter(x => !x.firstTry);
+  const solved = r.filter(x => x.xp > 0 && x.timeMs), spd = solved.length ? Math.round(solved.reduce((s, x) => s + D.speedScore(x.timeMs, x.targetMs), 0) / solved.length) : null;
   const msg = p >= 90 ? 'Outstanding! 🏆' : p >= 75 ? 'Great work! 🌟' : p >= 50 ? 'Good effort — keep going! 💪' : "Every mistake helps you learn! 🌱";
   return `<div class="py-6 text-center"><div class="text-6xl mb-2">${p >= 75 ? '🏆' : p >= 50 ? '🌟' : '🌱'}</div><h1 class="text-2xl font-extrabold">${msg}</h1>
-    <div class="text-5xl font-extrabold text-indigo-600 my-3">${ok}/${r.length}</div><div class="text-slate-500">${p}% correct first time · +${r.reduce((s, x) => s + x.xp, 0)} XP</div>
+    <div class="text-5xl font-extrabold text-indigo-600 my-3">${ok}/${r.length}</div><div class="text-slate-500">${p}% correct first time${spd != null ? ` · ⚡ ${spd}% speed score` : ''} · +${r.reduce((s, x) => s + x.xp, 0)} XP</div>
     ${quiz.missionBonus ? `<div class="card mt-4 p-4 border-2 border-amber-300 bg-amber-50 pop"><div class="text-3xl">🎯</div><div class="font-extrabold text-amber-800 text-lg">Mission complete!</div><div class="text-amber-700 font-bold">+${quiz.missionBonus} bonus points 🎉</div></div>` : ''}</div>
   ${missed.length ? `<h2 class="font-extrabold mb-2">Let's review (${missed.length})</h2><div class="flex flex-col gap-3">${missed.map(x => `<details class="card p-4"><summary class="font-semibold cursor-pointer">${esc(x.q.prompt)}<div class="text-sm mt-1"><span class="text-rose-600">You: ${esc(x.user || '—')}</span> · <span class="text-emerald-600 font-bold">Answer: ${esc(x.q.answer)}</span></div></summary><div class="mt-3">${D.renderVisualSVG(x.q.visual)}</div>${stepsList(x.q)}</details>`).join('')}</div>` : ''}
   <button data-go="home" class="btn w-full mt-6 bg-indigo-600 text-white text-lg">Back home</button>`;
@@ -514,7 +542,7 @@ function profileView() {
   const badges = [
     ['🎯', 'First 10', S.total >= 10], ['💯', '100 answers', S.total >= 100], ['🚀', '500 answers', S.total >= 500], ['🔥', '7-day streak', S.dayStreak >= 7],
     ['⚡', '10 in a row', S.best >= 10], ['🧠', '25 in a row', S.best >= 25], ['⭐', '1000 XP', points().earned >= 1000],
-    ...D.CHAPTERS.filter(c => TERM1.includes(c.id)).map(c => [c.icon, 'Ch ' + c.num + ' master', mastered(c.id)]),
+    ...curChapters().filter(c => curTerm1().includes(c.id)).map(c => [c.icon, 'Ch ' + c.num + ' master', mastered(c.id)]),
   ];
   const tabs = [['me', '🏅 My badges'], ['avatar', '✨ Avatar'], ['theme', '🎨 Theme']];
   return `<div class="pt-4 pb-3 flex items-center gap-3">${Avatar.html(S.av, 56)}<div class="flex-1 min-w-0"><h1 class="text-2xl font-extrabold truncate">${esc(DB.me()?.name || 'there')}</h1><div class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</div></div></div>
@@ -565,19 +593,19 @@ function submit(userAns) {
   const q = quiz.list[quiz.i], ok = D.checkAnswer(userAns, q);
   if (quiz.mode === 'mock') {
     quiz.tries = 1; const xp = record(q, userAns, ok, ok, 'mock');
-    quiz.results.push({ q, user: userAns, firstTry: ok, xp }); return advance();
+    quiz.results.push({ q, user: userAns, firstTry: ok, xp, timeMs: quiz.lastTimeMs, targetMs: quiz.lastTargetMs }); return advance();
   }
   quiz.tries++;
   if (ok) {
     const first = quiz.tries === 1 && !quiz.hint;
-    quiz.lastXp = record(q, userAns, true, first, quiz.mode); quiz.results.push({ q, user: userAns, firstTry: first, xp: quiz.lastXp });
+    quiz.lastXp = record(q, userAns, true, first, quiz.mode); quiz.results.push({ q, user: userAns, firstTry: first, xp: quiz.lastXp, timeMs: quiz.lastTimeMs, targetMs: quiz.lastTargetMs });
     quiz.phase = 'right'; render(); celebrate(first);
   } else if (quiz.tries === 1) {
     if (q.type === 'mcq') quiz.wrongPicks.push(userAns);
     quiz.phase = 'retry'; render();
   } else {
     if (q.type === 'mcq') quiz.wrongPicks.push(userAns);
-    const xp = record(q, userAns, false, false, quiz.mode); quiz.results.push({ q, user: userAns, firstTry: false, xp });
+    const xp = record(q, userAns, false, false, quiz.mode); quiz.results.push({ q, user: userAns, firstTry: false, xp, timeMs: quiz.lastTimeMs, targetMs: quiz.lastTargetMs });
     quiz.phase = 'reveal'; render();
   }
 }
@@ -602,7 +630,11 @@ document.addEventListener('click', e => {
   else if (d.practice) startQuiz('practice', buildPractice(d.practice, d.lesson != null ? +d.lesson : null), chapter(d.practice).title, d.practice);
   else if (d.mock) startQuiz('mock', buildMock(+d.mock), 'Mock Exam');
   else if (d.claim) claimModal(+d.claim);
-  else if (d.subj) { const s = SUBJECTS.find(x => x.id === d.subj); toast(subjOn(d.subj) ? `${s.icon} ${s.name} is coming soon! 🚀` : `🔒 Ask a parent to switch on ${s.name} for you`); }
+  else if (d.subj) {
+    const s = SUBJECTS.find(x => x.id === d.subj);
+    if (d.ready === '1') { S.subject = d.subj; persist(); view = { name: 'chapters' }; render(); scrollTo(0, 0); }
+    else toast(subjOn(d.subj) ? `${s.icon} ${s.name} is coming soon! 🚀` : `🔒 Ask a parent to switch on ${s.name} for you`);
+  }
   else if (d.chest) { const g = +d.chest, c = CHESTS.find(x => x.goal === g), dd = dayState(); if (dd.chests[g]) return; if (dd.count < g) return toast(`Solve ${g - dd.count} more question${g - dd.count === 1 ? '' : 's'} today to open this chest!`); dd.chests[g] = true; persist(); bonusXp(c.bonus, `🎁 ${c.label} chest (${g} questions)`); celebrate(true); toast(`🎁 Chest opened! +${c.bonus} XP & 💎`); render(); }
   else if (d.quest) { const q = QUESTS.find(x => x.id === d.quest), dd = dayState(); if (!q || dd.quests[q.id] || q.cur(dd) < q.max) return; dd.quests[q.id] = true; persist(); bonusXp(q.reward, `⚡ Quest: ${q.title}`); celebrate(true); toast(`🎉 Quest done! +${q.reward} XP & 💎`); render(); }
   else if (d.pin) { S.pinWish = +d.pin; persist(); toast('📌 Pinned as your dream goal!'); render(); }
@@ -758,7 +790,8 @@ async function sendHelp() {
     const ins = await c.from('problem_images').insert({ path, note: ($('#helpNote')?.value || '').trim() || null }).select('id').single(); if (ins.error) throw ins.error;
     Chat.send({ kind: 'text', body: '📸 I sent you a problem to check. Can you help me?' }).catch(() => {});
     help.busy = '🤖 Reading your problem…'; await loadHelp();
-    const { error } = await c.functions.invoke('photo-questions', { body: { mode: 'solve', photo_id: ins.data.id, chapters: D.CHAPTERS.map(ch => ({ id: ch.id, title: ch.title, lessons: ch.lessons })) } });
+    const helpChs = curChapters().length ? curChapters() : D.CHAPTERS;
+    const { error } = await c.functions.invoke('photo-questions', { body: { mode: 'solve', photo_id: ins.data.id, chapters: helpChs.map(ch => ({ id: ch.id, title: ch.title, lessons: ch.lessons })) } });
     help.busy = ''; toast(error ? 'Sent! Your parent will check it 💌' : 'Sent! ⏳ Waiting for your parent to check the answer'); await loadHelp();
   } catch (e) { help.busy = ''; render(); toast(/schema|relation|column/i.test(e.message || '') ? 'Ask for help is not ready yet: ask your parent to finish the setup 🛠️' : 'Could not send: check your internet'); }
 }

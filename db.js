@@ -85,6 +85,7 @@
     async updateWish(id, patch) { const { error } = await client.from('wishlist').update(patch).eq('id', id); return error; },
     async removeWish(id) { const { error } = await client.from('wishlist').delete().eq('id', id); return error; },
     async getCustomQuestions() { if (!client) return []; const { data } = await client.from('custom_questions').select('*').eq('active', true); return data || []; },
+    async getSubjectChapters() { if (!client) return []; const { data, error } = await client.from('subject_chapters').select('*').order('num'); return error ? [] : (data || []); },
   };
   window.addEventListener('online', flush);
   setInterval(flush, 60000);

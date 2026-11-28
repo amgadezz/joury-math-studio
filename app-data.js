@@ -509,13 +509,63 @@
     },
   ];
 
+  const CURRICULA = { 'math:6': CHAPTERS.map((c) => Object.assign(c, { subject: 'math', grade: 6 })) };
+  const CH_MAP = new Map(CHAPTERS.map((c) => [c.id, c]));
+  function registerCurriculum(subject, grade, list, merge = false) {
+    const key = `${subject}:${grade}`;
+    const norm = (list || []).map((c, idx) => ({
+      id: String(c.id || c.chapter_id),
+      num: Number(c.num) || idx + 1,
+      term: Number(c.term) || 1,
+      icon: c.icon || '📘',
+      title: String(c.title || ''),
+      lessons: Array.isArray(c.lessons) ? c.lessons.map(String) : [],
+      subject,
+      grade: Number(grade) || 6,
+    })).filter((c) => c.id && c.title);
+    if (merge && CURRICULA[key]) {
+      const existing = new Map(CURRICULA[key].map((c) => [c.id, c]));
+      norm.forEach((c) => existing.set(c.id, c));
+      CURRICULA[key] = [...existing.values()].sort((a, b) => a.num - b.num);
+    } else {
+      CURRICULA[key] = norm;
+    }
+    CURRICULA[key].forEach((c) => CH_MAP.set(c.id, c));
+    return CURRICULA[key];
+  }
+  const findChapter = (id) => CH_MAP.get(id) || CHAPTERS.find((c) => c.id === id) || null;
+  const chaptersFor = (subject = 'math', grade = 6) => CURRICULA[`${subject}:${grade}`] || [];
+  const allChapters = () => [...CH_MAP.values()];
+  function defaultTargetSec(q) {
+    const t = Number(q && q.target_time_sec);
+    if (t >= 5 && t <= 900) return Math.round(t);
+    const d = Number(q && q.difficulty) || 2;
+    return d === 1 ? 30 : d === 3 ? 75 : 45;
+  }
+  function speedScore(timeMs, targetMs) {
+    const t = Math.max(1000, Math.min(Number(timeMs) || 45000, 600000));
+    const tgt = Math.max(5000, Number(targetMs) || 45000);
+    return t <= tgt ? 100 : Math.max(10, Math.round((100 * tgt) / t));
+  }
+
   function generate(chId, lessonIdx) {
     const g = GEN[chId]; if (!g) return null;
     const avail = g.map((f, i) => (f ? i : -1)).filter((i) => i >= 0);
+    if (!avail.length) return null;
     const li = lessonIdx == null ? pick(avail) : lessonIdx;
     if (!g[li]) return null;
+    const chObj = findChapter(chId);
     for (let tries = 0; tries < 5; tries++) {
-      try { const q = g[li](); q.chapter = chId; q.lesson = li; q.id = `${chId}-${li}-${Date.now().toString(36)}${ri(0, 999)}`; return q; } catch (e) { console.warn('gen fail', chId, li, e); }
+      try {
+        const q = g[li]();
+        q.chapter = chId; q.lesson = li;
+        q.subject = q.subject || (chObj && chObj.subject) || 'math';
+        q.grade = q.grade || (chObj && chObj.grade) || 6;
+        q.difficulty = q.difficulty || (q.steps && q.steps.length >= 4 ? 3 : q.type === 'mcq' ? 1 : 2);
+        q.target_time_sec = defaultTargetSec(q);
+        q.id = `${chId}-${li}-${Date.now().toString(36)}${ri(0, 999)}`;
+        return q;
+      } catch (e) { console.warn('gen fail', chId, li, e); }
     }
     return null;
   }
@@ -625,7 +675,7 @@
   // A lesson is complete after LESSON_TARGET correct first-try answers. Accuracy is reported separately.
   const LESSON_TARGET = 10;
   function chapterProgress(chId, lessonStats, extraLessons) {
-    const ch = CHAPTERS.find((c) => c.id === chId); if (!ch) return null;
+    const ch = findChapter(chId); if (!ch) return null;
     const st = lessonStats || {}, extra = extraLessons || [];
     const lessons = ch.lessons.map((name, i) => {
       const s = st[i] || { a: 0, c: 0 }, available = !!(GEN[chId] && GEN[chId][i]) || extra.includes(i) || s.a > 0;
@@ -635,6 +685,13 @@
     return { lessons, available: av.length, progress: av.length ? Math.round(av.reduce((n, l) => n + l.progress, 0) / av.length) : 0, accuracy: a ? Math.round((100 * c) / a) : null, attempts: a, completeLessons: av.filter((l) => l.progress >= 100).length };
   }
 
-  window.MathStudioData = { CHAPTERS, LESSON_TARGET, chapterProgress, KEYWORDS, GEN, R, generate, normalizeAnswer, checkAnswer, renderVisualSVG, hasGenerator: (id) => !!GEN[id], hasLesson: (id, i) => !!(GEN[id] && GEN[id][i]), fmt,
+  function subjectReady(subject, grade, customQs) {
+    const chs = chaptersFor(subject, grade);
+    if (!chs.length) return false;
+    const cq = customQs || [];
+    return chs.some((c) => !!(GEN[c.id] && GEN[c.id].some(Boolean)) || cq.some((q) => q.chapter === c.id));
+  }
+
+  window.MathStudioData = { CHAPTERS, CURRICULA, registerCurriculum, findChapter, chaptersFor, allChapters, subjectReady, defaultTargetSec, speedScore, LESSON_TARGET, chapterProgress, KEYWORDS, GEN, R, generate, normalizeAnswer, checkAnswer, renderVisualSVG, hasGenerator: (id) => !!(GEN[id] && GEN[id].some(Boolean)), hasLesson: (id, i) => !!(GEN[id] && GEN[id][i]), fmt,
     _h: { ri, pick, shuffle, rd, fmt, uniq, opts, near, gcd, lcm, factors, isPrime, pv, svg, txt, esc, C, cap } };
 })();
