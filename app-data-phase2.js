@@ -148,7 +148,10 @@
   GEN.ch13 = [
     () => { const [big, small, k] = pick([['km', 'm', 1000], ['m', 'cm', 100], ['cm', 'mm', 10], ['kg', 'g', 1000], ['l', 'ml', 1000]]), toSmall = Math.random() < 0.5, v = toSmall ? rd(ri(1, 99) / pick([1, 10, 100]), 2) : ri(1, 9999) * pick([1, 10]), ans = toSmall ? rd(v * k) : rd(v / k, 4);
       return { type: 'input', prompt: `Convert ${fmt(v)} ${toSmall ? big : small} into ${toSmall ? small : big}.`, answer: String(ans), steps: [`1 ${big} = ${k} ${small}.`, toSmall ? `Big → small unit: multiply by ${k}.` : `Small → big unit: divide by ${k}.`, `${fmt(v)} ${toSmall ? '×' : '÷'} ${k} = ${fmt(ans)}`], visual: D._h.pv([String(v), String(ans)], `${toSmall ? '×' : '÷'} ${k}`) }; },
-    null,
+    () => { const step = pick([2, 5, 10, 20, 25, 50, 100]), divs = pick([4, 5, 10]), span = step * divs, start = ri(0, 5) * span, idx = ri(1, divs - 1), ans = start + idx * step, unit = pick(['g', 'ml', 'cm']);
+      return { type: 'input', prompt: `A scale goes from ${start} ${unit} to ${start + span} ${unit} in ${divs} equal divisions. What value is at the ${idx}${idx === 1 ? 'st' : idx === 2 ? 'nd' : idx === 3 ? 'rd' : 'th'} mark after ${start} ${unit}?`, answer: String(ans),
+        steps: [`Find the gap: ${start + span} − ${start} = ${span} ${unit} split into ${divs} equal parts.`, `Each division = ${span} ÷ ${divs} = ${step} ${unit}.`, `${start} + (${idx} × ${step}) = ${ans} ${unit}`],
+        visual: { type: 'numberline', min: start, max: start + span, step, points: [{ v: ans, label: '?', color: C.rose }] } }; },
     () => { const h = ri(1, 11), m = pick([0, 5, 15, 20, 30, 45, 50]), pm = Math.random() < 0.6, mm = String(m).padStart(2, '0'), ans = `${String(pm ? h + 12 : h).padStart(2, '0')}:${mm}`;
       return { type: 'input', prompt: `Write ${h}:${mm} ${pm ? 'pm' : 'am'} in 24-hour time.`, answer: ans, accept: [ans.replace(':', '')], steps: ['am times stay the same (add a 0 in front if needed).', 'pm times: add 12 to the hours.', `${h}:${mm} ${pm ? 'pm' : 'am'} → ${ans}`], visual: { type: 'function', input: `${h}:${mm} ${pm ? 'pm' : 'am'}`, rule: pm ? '+12 hours' : 'add 0 in front', output: ans, summary: ans } }; },
     () => { const months = [['January', 31], ['February', 28], ['March', 31], ['April', 30], ['May', 31], ['June', 30], ['July', 31], ['August', 31], ['September', 30], ['October', 31], ['November', 30], ['December', 31]], [m, d] = pick(months);
@@ -173,7 +176,20 @@
     () => { const pts = shuffle(['A', 'B', 'C', 'D']).map((l) => ({ x: ri(1, 9), y: ri(1, 9), label: l })), t = pts[0];
       if (new Set(pts.map((p) => p.x + ',' + p.y)).size < 4 || pts.some((p) => p !== t && p.x === t.y && p.y === t.x)) return GEN.ch17[1]();
       return { type: 'mcq', prompt: `Which point is at (${t.x}, ${t.y})?`, answer: t.label, options: ['A', 'B', 'C', 'D'], steps: [`x = ${t.x}: go across ${t.x}.`, `y = ${t.y}: go up ${t.y}.`, `Point ${t.label}.`], visual: { type: 'grid', size: 10, points: pts.map((p) => ({ ...p, guide: p === t, color: p === t ? C.ok : C.pri })) } }; },
-    null,
+    () => { const vert = Math.random() < 0.5, m = 5, x = ri(1, 4), y = ri(1, 9), p0 = vert ? [x, y] : [y, x], p1 = vert ? [2 * m - x, y] : [y, 2 * m - x], ans = `(${p1[0]}, ${p1[1]})`;
+      return { type: 'mcq', prompt: `Point A is at (${p0[0]}, ${p0[1]}). It is reflected across the mirror line ${vert ? `x = ${m}` : `y = ${m}`}. What are the new coordinates?`, answer: ans,
+        options: opts(ans, [`(${p1[1]}, ${p1[0]})`, `(${p0[0]}, ${2 * m - p0[1]})`, `(${2 * m - p0[0]}, ${2 * m - p0[1]})`, `(${p0[0] + m}, ${p0[1]})`]),
+        steps: [`Count the distance from A to the mirror line ${vert ? `x = ${m}` : `y = ${m}`}.`, `It is ${m - x} units away, so go ${m - x} units to the other side (${m} + ${m - x} = ${2 * m - x}).`, `Reflected point = ${ans}`],
+        visual: { type: 'grid', size: 10, points: [{ x: p0[0], y: p0[1], label: 'A', color: C.pri }] } }; },
+  ];
+
+  // ---------- ch19 Practical graphs ----------
+  GEN.ch19 = [
+    () => { const rate = pick([[5, 8, 'miles', 'km'], [1, 50, 'USD', 'EGP'], [2, 15, 'hours', 'km cycled'], [3, 45, 'kg', 'EGP']]), mult = ri(2, 9), x = rate[0] * mult, y = rate[1] * mult;
+      const askY = Math.random() < 0.5;
+      return { type: 'input', prompt: `A straight-line conversion graph passes through (0, 0) and (${rate[0]} ${rate[2]}, ${rate[1]} ${rate[3]}). Using this graph, how many ${askY ? rate[3] : rate[2]} equal ${askY ? `${x} ${rate[2]}` : `${y} ${rate[3]}`}?`, answer: String(askY ? y : x),
+        steps: [`Find the scale factor from the known point (${rate[0]}, ${rate[1]}).`, askY ? `${x} ÷ ${rate[0]} = ${mult}, so multiply ${rate[1]} × ${mult}.` : `${y} ÷ ${rate[1]} = ${mult}, so multiply ${rate[0]} × ${mult}.`, `Answer: ${askY ? y : x}`],
+        visual: { type: 'function', input: `${askY ? x : y} ${askY ? rate[2] : rate[3]}`, rule: `${rate[0]} ${rate[2]} ↔ ${rate[1]} ${rate[3]}`, output: '?', summary: 'Linear conversion graph' } }; },
   ];
 
   // ---------- ch18 Directions ----------
@@ -190,7 +206,12 @@
   GEN.ch20 = [
     () => { const t = pick(['Acute', 'Right', 'Obtuse', 'Straight', 'Reflex']), deg = { Acute: ri(10, 85), Right: 90, Obtuse: ri(95, 175), Straight: 180, Reflex: ri(190, 350) }[t];
       return { type: 'mcq', prompt: `What type of angle is ${deg}°?`, answer: t, options: opts(t, ['Acute', 'Right', 'Obtuse', 'Reflex', 'Straight'].filter((x) => x !== t).slice(0, 3)), steps: ['Acute < 90° · Right = 90° · Obtuse between 90° and 180°.', 'Straight = 180° · Reflex between 180° and 360°.', `${deg}° is ${t.toLowerCase()}.`], visual: { type: 'angle', deg, label: `${t} angle` } }; },
-    null, null,
+    () => { const refl = ri(195, 340), acute = 360 - refl;
+      return { type: 'input', prompt: `To draw a reflex angle of ${refl}° using a 180° protractor, you can draw the smaller angle of ___° and mark the outside turn. What is that smaller angle (°)?`, answer: String(acute),
+        steps: ['A full turn around a point is 360°.', `Subtract the reflex angle from 360°: 360 − ${refl}.`, `Draw ${acute}° and mark the outer reflex angle.`], visual: { type: 'angle', deg: refl, label: 'reflex turn' } }; },
+    () => { const a = pick([15, 20, 25, 30, 35, 40, 45, 50]), b = a + ri(35, 125), ans = b - a;
+      return { type: 'input', prompt: `On a protractor, one arm of an angle points to ${a}° and the other arm points to ${b}° on the same scale. What is the size of the angle (°)?`, answer: String(ans),
+        steps: ['Find the difference between the two protractor readings on the same scale.', `Subtract the smaller reading from the larger reading: ${b} − ${a}.`, `Angle = ${ans}°`], visual: { type: 'angle', deg: ans, label: '?' } }; },
     () => { const t = pick(['parallel', 'perpendicular']);
       return { type: 'mcq', prompt: t === 'parallel' ? 'Lines that never meet and stay the same distance apart are called…' : 'Lines that meet at a right angle (90°) are called…', answer: cap(t), options: ['Parallel', 'Perpendicular', 'Diagonal', 'Curved'], steps: ['Parallel lines: like railway tracks — they never meet.', 'Perpendicular lines: meet at 90°, like the corner of a page.'], visual: { type: 'angle', deg: 90, label: 'perpendicular = 90°' } }; },
     () => { const a = ri(20, 160);
@@ -216,7 +237,17 @@
     () => { const s = pick([['cube', 6, 12, 8], ['cuboid', 6, 12, 8], ['triangular prism', 5, 9, 6], ['square-based pyramid', 5, 8, 5], ['tetrahedron', 4, 6, 4], ['cylinder', 3, 2, 0]]), k = pick([['faces', 1], ['edges', 2], ['vertices', 3]]);
       if (s[0] === 'cylinder' && k[0] !== 'faces') return GEN.ch24[0]();
       return { type: 'input', prompt: `How many ${k[0]} does a ${s[0]} have?`, answer: String(s[k[1]]), steps: ['Faces = flat or curved surfaces. Edges = where faces meet. Vertices = corners.', `A ${s[0]} has ${s[1]} faces, ${s[2]} edges, ${s[3]} vertices.`], visual: { type: 'areagrid', colHeads: ['faces', 'edges', 'vertices'], rowHeads: [s[0]], cells: [[String(s[1]), String(s[2]), String(s[3])]], summary: `${s[0]}: ${k[0]} = ${s[k[1]]}` } }; },
-    null,
+    () => { const net = pick([
+        ['Cube', '6 identical squares'],
+        ['Square-based pyramid', '1 square and 4 triangles'],
+        ['Triangular prism', '2 triangles and 3 rectangles'],
+        ['Tetrahedron (triangular pyramid)', '4 triangles'],
+        ['Cylinder', '2 circles and 1 rectangle'],
+        ['Pentagonal prism', '2 pentagons and 5 rectangles'],
+      ]);
+      return { type: 'mcq', prompt: `A 2D net is made of ${net[1]}. Which 3D solid does it fold into?`, answer: net[0],
+        options: opts(net[0], ['Cube', 'Square-based pyramid', 'Triangular prism', 'Tetrahedron (triangular pyramid)', 'Cylinder', 'Pentagonal prism'].filter((x) => x !== net[0]).slice(0, 3)),
+        steps: ['Count and match the 2D faces in the net to the 3D solid.', `Prisms have 2 matching ends + rectangles; pyramids have 1 base + triangles.`, `${net[1]} folds into a ${net[0].toLowerCase()}.`] }; },
     () => { const l = ri(3, 15), w = ri(2, 12), per = Math.random() < 0.5;
       return { type: 'input', prompt: `A rectangle is ${l} cm long and ${w} cm wide. What is its ${per ? 'perimeter (cm)' : 'area (cm²)'}?`, answer: String(per ? 2 * (l + w) : l * w), steps: per ? ['Perimeter = distance all the way around.', `${l} + ${w} + ${l} + ${w}`, `= ${2 * (l + w)} cm`] : ['Area = length × width.', `${l} × ${w} = ${l * w} cm²`], visual: { type: 'areagrid', colHeads: [`${l} cm`], rowHeads: [`${w} cm`], cells: [[per ? `P = ${2 * (l + w)}` : `A = ${l * w}`]], summary: per ? `2 × (${l} + ${w}) = ${2 * (l + w)} cm` : `${l} × ${w} = ${l * w} cm²` } }; },
     () => { const a = ri(6, 12), b = ri(2, 5), c = ri(2, a - 2), d = ri(2, 6), ans = a * b + c * d;
@@ -225,6 +256,64 @@
       return { type: 'input', prompt: `How many faces does a ${name} prism have?`, answer: String(sides + 2), steps: [`A prism has 2 identical end faces (${name}s).`, `Plus one rectangle for each side of the end: ${sides}.`, `${sides} + 2 = ${sides + 2} faces`], visual: { type: 'polygon', sides, label: `end face: ${sides} sides` } }; },
     () => { const l = ri(2, 8), w = ri(2, 6), h = ri(2, 6), ans = 2 * (l * w + l * h + w * h);
       return { type: 'input', prompt: `A cuboid is ${l} cm × ${w} cm × ${h} cm. What is its surface area (cm²)?`, answer: String(ans), steps: ['A cuboid has 3 pairs of matching faces.', `${l}×${w} = ${l * w}, ${l}×${h} = ${l * h}, ${w}×${h} = ${w * h}`, `2 × (${l * w} + ${l * h} + ${w * h}) = ${ans} cm²`], visual: { type: 'areagrid', colHeads: ['top/bottom', 'front/back', 'sides'], rowHeads: ['× 2'], cells: [[String(l * w), String(l * h), String(w * h)]], summary: `Surface area = ${ans} cm²` } }; },
+  ];
+
+  // ---------- ch25 Transformation ----------
+  GEN.ch25 = [
+    () => { const t = pick([
+        ['Translation', 'slides a shape to a new position without turning or flipping it'],
+        ['Reflection', 'flips a shape across a mirror line to make a mirror image'],
+        ['Rotation', 'turns a shape through an angle around a fixed centre point'],
+      ]);
+      return { type: 'mcq', prompt: `Which transformation ${t[1]}?`, answer: t[0], options: ['Translation', 'Reflection', 'Rotation', 'Enlargement'],
+        steps: ['Slide = translation · Flip = reflection · Turn = rotation.', `Here the shape ${t[1]}.`, `Answer: ${t[0]}`] }; },
+    () => { const x = ri(2, 7), y = ri(2, 7), dx = pick([-3, -2, -1, 2, 3]), dy = pick([-3, -2, 1, 2, 3]), nx = x + dx, ny = y + dy, ans = `(${nx}, ${ny})`;
+      const hDir = dx > 0 ? `${dx} right` : `${-dx} left`, vDir = dy > 0 ? `${dy} up` : `${-dy} down`;
+      return { type: 'mcq', prompt: `Point P(${x}, ${y}) is translated ${hDir} and ${vDir}. What are the coordinates of the image P'?`, answer: ans,
+        options: opts(ans, [`(${x - dx}, ${y - dy})`, `(${ny}, ${nx})`, `(${x + dy}, ${y + dx})`, `(${nx + 1}, ${ny})`]),
+        steps: [`Right/left changes x; up/down changes y.`, `x: ${x} ${dx > 0 ? '+' : '−'} ${Math.abs(dx)} = ${nx};  y: ${y} ${dy > 0 ? '+' : '−'} ${Math.abs(dy)} = ${ny}.`, `New coordinates: ${ans}`],
+        visual: { type: 'grid', size: 10, points: [{ x, y, label: 'P', color: C.pri }] } }; },
+    () => { const axis = pick(['x-axis', 'y-axis']), x = ri(1, 8), y = ri(1, 8), ans = axis === 'x-axis' ? `(${x}, -${y})` : `(-${x}, ${y})`;
+      return { type: 'mcq', prompt: `Point A(${x}, ${y}) is reflected in the ${axis}. What are the coordinates of the reflected point?`, answer: ans,
+        options: opts(ans, [`(-${x}, -${y})`, axis === 'x-axis' ? `(-${x}, ${y})` : `(${x}, -${y})`, `(${y}, ${x})`]),
+        steps: [axis === 'x-axis' ? 'Reflecting in the x-axis keeps x the same and flips the sign of y.' : 'Reflecting in the y-axis keeps y the same and flips the sign of x.', `(${x}, ${y}) → ${ans}.`, `Answer: ${ans}`] }; },
+    () => { const x = ri(1, 6), y = ri(1, 6); if (x === y) return GEN.ch25[3]();
+      const rot = pick([['180°', `(-${x}, -${y})`], ['90° clockwise', `(${y}, -${x})`], ['90° anticlockwise', `(-${y}, ${x})`]]);
+      return { type: 'mcq', prompt: `Point B(${x}, ${y}) is rotated ${rot[0]} about the origin (0, 0). Where does B land?`, answer: rot[1],
+        options: opts(rot[1], [`(-${x}, -${y})`, `(${y}, -${x})`, `(-${y}, ${x})`, `(${x}, -${y})`]),
+        steps: ['180°: (x, y) → (−x, −y) · 90° clockwise: (x, y) → (y, −x) · 90° anticlockwise: (x, y) → (−y, x).', `Apply ${rot[0]} to (${x}, ${y}).`, `Image = ${rot[1]}`] }; },
+    () => { const s = pick([['equilateral triangle', 3], ['isosceles triangle (not equilateral)', 1], ['scalene triangle', 0], ['square', 4], ['rectangle (not square)', 2], ['rhombus (not square)', 2], ['parallelogram (no equal sides/right angles)', 0], ['regular pentagon', 5], ['regular octagon', 8]]);
+      return { type: 'input', prompt: `How many lines of symmetry does a ${s[0]} have?`, answer: String(s[1]),
+        steps: ['A line of symmetry folds the shape into two identical matching halves.', `Regular n-sided polygons have n lines of symmetry; a general parallelogram has 0.`, `A ${s[0]} has ${s[1]}.`] }; },
+    () => { const s = pick([['square', 4], ['rectangle (not square)', 2], ['parallelogram', 2], ['equilateral triangle', 3], ['regular hexagon', 6], ['regular pentagon', 5], ['kite (not a rhombus)', 1]]);
+      return { type: 'input', prompt: `What is the order of rotational symmetry of a ${s[0]}?`, answer: String(s[1]),
+        steps: ['Order of rotational symmetry = how many times a shape matches itself in one full 360° turn.', `If it only matches at 360°, its order is 1.`, `Order for a ${s[0]} = ${s[1]}.`] }; },
+  ];
+
+  // ---------- ch26 Statistical representation ----------
+  GEN.ch26 = [
+    () => { const frac = pick([[1, 4, 90], [1, 2, 180], [1, 3, 120], [3, 4, 270], [1, 6, 60], [1, 5, 72], [2, 5, 144], [3, 10, 108]]);
+      return { type: 'input', prompt: `In a pie chart, ${frac[0]}/${frac[1]} of the students chose football. What is the angle of the football sector (°)?`, answer: String(frac[2]),
+        steps: ['A full pie chart circle is 360°.', `Find ${frac[0]}/${frac[1]} of 360°: (360 ÷ ${frac[1]}) × ${frac[0]}.`, `Sector angle = ${frac[2]}°`],
+        visual: { type: 'angle', deg: frac[2], label: `${frac[0]}/${frac[1]} of pie` } }; },
+    () => { const corr = pick([
+        ['Positive correlation', 'As outdoor temperature increases, ice-cream sales increase'],
+        ['Negative correlation', 'As the age of a car increases, its resale value decreases'],
+        ['No correlation', 'Comparing students\' shoe sizes with their maths test scores'],
+      ]);
+      return { type: 'mcq', prompt: `On a scatter graph, what type of correlation would you expect for: "${corr[1]}"?`, answer: corr[0],
+        options: ['Positive correlation', 'Negative correlation', 'No correlation', 'Equal frequency'],
+        steps: ['Both go up together = positive; one up while other goes down = negative; unrelated = no correlation.', `Check the relationship described.`, `Answer: ${corr[0]}`] }; },
+    () => { const key = pick([4, 8, 12, 20]), whole = ri(2, 6), half = Math.random() < 0.7 ? 0.5 : 0.25, ans = whole * key + half * key;
+      return { type: 'input', prompt: `In a pictogram, 1 full star symbol represents ${key} books. Monday shows ${whole} full stars and ${half === 0.5 ? 'half (1/2) of a star' : 'a quarter (1/4) of a star'}. How many books is that?`, answer: String(ans),
+        steps: [`${whole} full stars = ${whole} × ${key} = ${whole * key}.`, `${half === 0.5 ? 'Half' : 'Quarter'} of a star = ${key} ÷ ${half === 0.5 ? 2 : 4} = ${half * key}.`, `Total = ${whole * key} + ${half * key} = ${ans}`] }; },
+    () => { const fives = ri(2, 7), extra = ri(1, 4), ans = fives * 5 + extra;
+      return { type: 'input', prompt: `In a tally chart, a row shows ${fives} five-bar gates (卌) and ${extra} single tally mark${extra > 1 ? 's' : ''}. What is the frequency?`, answer: String(ans),
+        steps: ['Each five-bar gate stands for 5.', `${fives} × 5 = ${fives * 5}, plus ${extra} more.`, `Frequency = ${ans}`] }; },
+    () => { const pp = ri(2, 6), pn = ri(3, 8), np = ri(4, 9), nn = ri(3, 7), tot = pp + pn + np + nn;
+      return { type: 'input', prompt: `In a Carroll diagram sorting ${tot} numbers by "Even / Not even" and "Multiple of 3 / Not a multiple of 3": (Even & Mult of 3) = ${pp}, (Even & Not mult of 3) = ${pn}, (Not even & Mult of 3) = ${np}. How many are (Not even & Not mult of 3)?`, answer: String(nn),
+        steps: ['All four cells of the Carroll diagram add up to the total.', `Known cells: ${pp} + ${pn} + ${np} = ${pp + pn + np}.`, `Missing cell: ${tot} − ${pp + pn + np} = ${nn}`],
+        visual: { type: 'areagrid', colHeads: ['Mult of 3', 'Not mult of 3'], rowHeads: ['Even', 'Not even'], cells: [[String(pp), String(pn)], [String(np), '?']], summary: `Total = ${tot}` } }; },
   ];
 
   // ---------- ch28 Probability ----------

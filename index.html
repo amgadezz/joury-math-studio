@@ -13,17 +13,17 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="avatar.js?v=202611291200"></script>
+<script src="avatar.js?v=202611291300"></script>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611291200"></script>
-<script src="app-data.js?v=202611291200"></script>
-<script src="app-data-phase2.js?v=202611291200"></script>
-<script src="app-data-subjects.js?v=202611291200"></script>
-<script src="app-data-banks.js?v=202611291200"></script>
-<script src="db.js?v=202611291200"></script>
-<script src="messages.js?v=202611291200"></script>
+<script src="config.js?v=202611291300"></script>
+<script src="app-data.js?v=202611291300"></script>
+<script src="app-data-phase2.js?v=202611291300"></script>
+<script src="app-data-subjects.js?v=202611291300"></script>
+<script src="app-data-banks.js?v=202611291300"></script>
+<script src="db.js?v=202611291300"></script>
+<script src="messages.js?v=202611291300"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; min-height: 100vh; background-attachment: fixed !important; }
   .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
@@ -174,9 +174,11 @@ const strip = q => ({ id: q.id, subject: q.subject, grade: q.grade, chapter: q.c
 // ---------- quiz builders ----------
 function buildPractice(ch, lesson) {
   const list = [], cq = customFor(ch).filter(q => lesson == null || q.lesson === lesson);
-  shuffle(cq).slice(0, 3).sort((a, b) => (a.difficulty || 2) - (b.difficulty || 2)).forEach(q => list.push(q));
+  const hasGen = lesson == null ? D.hasGenerator(ch) : D.hasLesson(ch, lesson);
+  shuffle(cq).slice(0, hasGen ? 4 : 10).sort((a, b) => (a.difficulty || 2) - (b.difficulty || 2)).forEach(q => { if (!list.some(x => x.prompt === q.prompt)) list.push(q); });
   const lessons = D.hasGenerator(ch) ? D.GEN[ch].map((f, i) => f ? i : -1).filter(i => i >= 0) : [], n = lessons.length;
   for (let i = 0; list.length < 10 && n && (lesson == null || D.hasLesson(ch, lesson)); i++) { const q = D.generate(ch, lesson ?? lessons[i % n]); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); if (i > 400) break; }
+  if (list.length < 10) shuffle(cq).forEach(q => { if (list.length < 10 && !list.some(x => x.prompt === q.prompt)) list.push(q); });
   // small banks (e.g. science): top up from the chapter's other lessons + approved questions, so a session never ends after 1 question
   if (list.length < 10 && n) for (let i = 0; list.length < 10 && i < 400; i++) { const q = D.generate(ch, lessons[i % n]); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); }
   if (list.length < 10) shuffle(customFor(ch)).forEach(q => { if (list.length < 10 && !list.some(x => x.prompt === q.prompt)) list.push(q); });

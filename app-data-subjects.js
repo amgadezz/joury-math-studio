@@ -152,14 +152,28 @@
     },
   ];
   GEN['m4-ch8'] = [
-    null,
+    () => {
+      const pool = shuffle([25, 45, 70, 90, 115, 145, 165]).slice(0, 4), big = Math.random() < 0.5;
+      const ans = big ? Math.max(...pool) : Math.min(...pool);
+      return { difficulty: 1, target_time_sec: 25, type: 'mcq', prompt: `Which of these turns is the ${big ? 'greatest' : 'smallest'} angle?`, answer: `${ans}°`,
+        options: pool.map((x) => `${x}°`),
+        steps: ['A larger degree measure means a bigger turn.', `Compare the numbers: ${pool.join('°, ')}°.`, `${big ? 'Greatest' : 'Smallest'} angle = ${ans}°.`] };
+    },
     () => {
       const deg = pick([35, 50, 75, 90, 115, 140, 165]), ans = deg < 90 ? 'Acute' : deg === 90 ? 'Right angle' : 'Obtuse';
       return { difficulty: 1, target_time_sec: 25, type: 'mcq', prompt: `What type of angle is ${deg}°?`, answer: ans, options: ['Acute', 'Right angle', 'Obtuse', 'Straight line'],
         steps: ['Compare the angle with a 90° right angle.', 'Smaller than 90° is acute; larger than 90° (under 180°) is obtuse.', `${deg}° is ${ans.toLowerCase()}.`],
         visual: { type: 'angle', deg, label: '?' } };
     },
-    null,
+    () => {
+      const item = pick([
+        ['45°', ['45°', '90°', '135°', '175°'], 'half of a right angle'],
+        ['135°', ['30°', '85°', '90°', '135°'], 'halfway between a right angle (90°) and a straight line (180°)'],
+        ['85°', ['20°', '85°', '130°', '170°'], 'just slightly smaller than a right angle'],
+      ]);
+      return { difficulty: 2, target_time_sec: 35, type: 'mcq', prompt: `Which is the best estimate for an angle that is ${item[2]}?`, answer: item[0], options: item[1],
+        steps: ['Use 90° (right angle) and 180° (straight line) as benchmarks.', `Match "${item[2]}" against 90° and 180°.`, `Best estimate: ${item[0]}.`] };
+    },
   ];
   GEN['m4-ch9'] = [
     () => {
@@ -174,8 +188,20 @@
         steps: [`Split ${n} into easy multiples of ${d} (e.g. ${d * 10} + ${n - d * 10}).`, `${d * 10} ÷ ${d} = 10, and ${n - d * 10} ÷ ${d} = ${q - 10}.`, `10 + ${q - 10} = ${q}`] };
     },
   ];
+  GEN['m4-ch10'] = [
+    () => {
+      const a = ri(4, 12), b = ri(5, 14), c = ri(3, 11), tot = a + b + c;
+      return { difficulty: 1, target_time_sec: 35, type: 'input', prompt: `A frequency table records favourite fruits: Apples = ${a}, Bananas = ${b}, Oranges = ${c}. How many children were surveyed altogether?`, answer: String(tot),
+        steps: ['Add the frequencies for all categories together.', `${a} + ${b} + ${c}`, `Total = ${tot}`] };
+    },
+  ];
   GEN['m4-ch11'] = [
-    null,
+    () => {
+      const [a, b] = pick([[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [2, 5]]), k = ri(2, 5);
+      return { difficulty: 2, target_time_sec: 35, type: 'input', prompt: `Complete the equivalent fraction: ${a}/${b} = ?/${b * k}`, answer: String(a * k),
+        steps: ['Multiply top and bottom by the same number.', `${b} × ${k} = ${b * k}, so multiply ${a} × ${k}.`, `Missing numerator = ${a * k}`],
+        visual: { type: 'fraction', bars: [{ n: a, d: b, label: `${a}/${b}` }] } };
+    },
     () => {
       const p = pick([[1, 2, '50%'], [1, 4, '25%'], [3, 4, '75%'], [1, 10, '10%'], [3, 10, '30%']]);
       return { difficulty: 1, target_time_sec: 30, type: 'mcq', prompt: `What percentage is equal to ${p[0]}/${p[1]}?`, answer: p[2],
@@ -183,8 +209,27 @@
         steps: ['Percent means parts out of 100.', `Find the equivalent fraction out of 100.`, `${p[0]}/${p[1]} = ${p[2]}.`] };
     },
   ];
+  GEN['m4-ch12'] = [
+    () => {
+      const s = pick([['cube', 6, 12, 8], ['cuboid', 6, 12, 8], ['square-based pyramid', 5, 8, 5], ['triangular prism', 5, 9, 6], ['tetrahedron', 4, 6, 4]]);
+      const prop = pick([['faces', 1], ['edges', 2], ['vertices', 3]]);
+      return { difficulty: 1, target_time_sec: 30, type: 'input', prompt: `How many ${prop[0]} does a ${s[0]} have?`, answer: String(s[prop[1]]),
+        steps: ['Faces are flat surfaces, edges meet between faces, vertices are corners.', `Count carefully for a ${s[0]}.`, `A ${s[0]} has ${s[prop[1]]} ${prop[0]}.`] };
+    },
+    () => {
+      const net = pick([['Cube', '6 equal squares'], ['Square-based pyramid', '1 square and 4 triangles'], ['Triangular prism', '2 triangles and 3 rectangles'], ['Tetrahedron', '4 equilateral triangles']]);
+      return { difficulty: 2, target_time_sec: 35, type: 'mcq', prompt: `Which 3D shape can be folded from a net made of ${net[1]}?`, answer: net[0],
+        options: ['Cube', 'Square-based pyramid', 'Triangular prism', 'Tetrahedron'],
+        steps: ['Match the 2D faces in the net to the faces of each 3D shape.', `${net[1]} matches ${net[0]}.`, `Answer: ${net[0]}`] };
+    },
+  ];
   GEN['m4-ch13'] = [
-    null,
+    () => {
+      const base = ri(230, 680), near100 = pick([99, 199, 299]), add = Math.random() < 0.5, ans = add ? base + near100 : Math.max(base, 400) - near100, start = add ? base : Math.max(base, 400);
+      const roundH = near100 + 1;
+      return { difficulty: 2, target_time_sec: 40, type: 'input', prompt: `Use compensation to calculate mentally: ${start} ${add ? '+' : '−'} ${near100}`, answer: String(ans),
+        steps: [`${near100} is ${roundH} − 1.`, add ? `Add ${roundH} first (${start + roundH}), then subtract 1.` : `Subtract ${roundH} first (${start - roundH}), then add 1 back.`, `Answer: ${ans}`] };
+    },
     () => {
       const d = pick([5, 7, 8, 9, 10]), a = ri(1, d - 3), b = ri(1, d - a - 1);
       return { difficulty: 1, target_time_sec: 30, type: 'input', prompt: `Calculate: ${a}/${d} + ${b}/${d} (write as a fraction like 3/${d})`, answer: `${a + b}/${d}`,
@@ -192,12 +237,72 @@
     },
   ];
   GEN['m4-ch14'] = [
-    null,
+    () => {
+      const rows = ri(2, 6), cols = ri(3, 8), ans = rows * cols;
+      return { difficulty: 1, target_time_sec: 30, type: 'input', prompt: `A shape on centimetre squared paper covers ${rows} rows of ${cols} centimetre squares. What is its area in cm²?`, answer: String(ans),
+        steps: ['Count the total number of 1 cm × 1 cm squares covered.', `${rows} × ${cols} = ${ans}.`, `Area = ${ans} cm²`] };
+    },
     () => {
       const l = ri(4, 12), w = ri(3, 9), area = Math.random() < 0.5;
       const ans = area ? l * w : 2 * (l + w);
       return { difficulty: 2, target_time_sec: 40, type: 'input', prompt: `A rectangle has length ${l} cm and width ${w} cm. What is its ${area ? 'area (cm²)' : 'perimeter (cm)'}?`, answer: String(ans),
         steps: [area ? 'Area = length × width.' : 'Perimeter = distance all the way around = 2 × (length + width).', area ? `${l} × ${w} = ${ans}` : `${l} + ${w} + ${l} + ${w} = ${ans}`, `Answer: ${ans}`] };
+    },
+  ];
+  GEN['m4-ch15'] = [
+    () => {
+      const base = ri(2, 8) * 1000, nums = shuffle([base + 409, base + 490, base + 94, base + 904]), big = Math.random() < 0.5;
+      const ans = big ? Math.max(...nums) : Math.min(...nums);
+      return { difficulty: 1, target_time_sec: 30, type: 'mcq', prompt: `Which of these numbers is the ${big ? 'largest' : 'smallest'}?`, answer: fmt(ans),
+        options: nums.map(fmt),
+        steps: ['Compare digits from left to right: thousands, hundreds, tens, ones.', `Compare ${nums.map(fmt).join(', ')}.`, `${big ? 'Largest' : 'Smallest'} = ${fmt(ans)}`] };
+    },
+    () => {
+      const n = ri(2, 10), sq = n * n;
+      return { difficulty: 1, target_time_sec: 30, type: 'input', prompt: `What is the ${n}${n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'} square number (${n} × ${n})?`, answer: String(sq),
+        steps: ['A square number is made by multiplying a whole number by itself.', `${n} × ${n} = ${sq}.`, `Answer: ${sq}`] };
+    },
+    () => {
+      const rule = pick([[2, [134, 245, 317, 509]], [5, [235, 232, 418, 501]], [10, [470, 475, 402, 705]], [25, [375, 360, 415, 290]]]);
+      return { difficulty: 1, target_time_sec: 30, type: 'mcq', prompt: `Which of these numbers is divisible by ${rule[0]} with no remainder?`, answer: String(rule[1][0]),
+        options: shuffle(rule[1].map(String)),
+        steps: [`Check the divisibility rule for ${rule[0]} using the last digit(s).`, ` ÷2 ends even; ÷5 ends 0 or 5; ÷10 ends 0; ÷25 ends 00, 25, 50 or 75.`, `Divisible by ${rule[0]}: ${rule[1][0]}`] };
+    },
+  ];
+  GEN['m4-ch16'] = [
+    () => {
+      const scale = pick([2, 5, 10]), b1 = ri(3, 9) * scale, b2 = ri(2, 8) * scale; if (b1 === b2) return GEN['m4-ch16'][0]();
+      const diff = Math.abs(b1 - b2);
+      return { difficulty: 2, target_time_sec: 40, type: 'input', prompt: `On a bar chart, Class A read ${b1} books and Class B read ${b2} books. How many MORE books did the higher class read?`, answer: String(diff),
+        steps: ['Find the difference between the two bar heights.', `${Math.max(b1, b2)} − ${Math.min(b1, b2)}`, `Difference = ${diff}`] };
+    },
+  ];
+  GEN['m4-ch17'] = [
+    () => {
+      const a = ri(112, 324), b = ri(3, 6), ans = a * b;
+      return { difficulty: 2, target_time_sec: 50, type: 'input', prompt: `Use a written method to calculate: ${a} × ${b}`, answer: String(ans),
+        steps: [`Multiply ones, tens and hundreds of ${a} by ${b}.`, `${Math.floor(a / 100) * 100}×${b} + ${Math.floor((a % 100) / 10) * 10}×${b} + ${(a % 10)}×${b}.`, `${a} × ${b} = ${ans}`] };
+    },
+    () => {
+      const d = ri(3, 7), q = ri(12, 28), n = d * q;
+      return { difficulty: 2, target_time_sec: 50, type: 'input', prompt: `Use a written method to divide: ${n} ÷ ${d}`, answer: String(q),
+        steps: [`Partition ${n} into multiples of ${d} (${d * 10} + ${n - d * 10}).`, `Divide each part by ${d} and add the quotients.`, `${n} ÷ ${d} = ${q}`] };
+    },
+  ];
+  GEN['m4-ch18'] = [
+    () => {
+      const x = ri(1, 5), y = ri(1, 5), dx = ri(2, 4), dy = ri(1, 4), ans = `(${x + dx}, ${y + dy})`;
+      return { difficulty: 2, target_time_sec: 40, type: 'mcq', prompt: `Start at (${x}, ${y}) on a grid. Move ${dx} squares right and ${dy} square${dy > 1 ? 's' : ''} up. Where do you finish?`, answer: ans,
+        options: opts(ans, [`(${x + dy}, ${y + dx})`, `(${x - dx}, ${y + dy})`, `(${x + dx}, ${y})`]),
+        steps: ['Moving right adds to the first coordinate (x); moving up adds to the second (y).', `x = ${x} + ${dx} = ${x + dx};  y = ${y} + ${dy} = ${y + dy}.`, `Finish at ${ans}`],
+        visual: { type: 'grid', size: 10, points: [{ x, y, label: 'S', color: C.pri }] } };
+    },
+    () => {
+      const m = 5, x = ri(1, 4), y = ri(1, 8), ans = `(${2 * m - x}, ${y})`;
+      return { difficulty: 2, target_time_sec: 40, type: 'mcq', prompt: `A corner of a 2D shape is at (${x}, ${y}). It is reflected across the vertical mirror line x = ${m}. Where is the reflected corner?`, answer: ans,
+        options: opts(ans, [`(${x}, ${2 * m - y})`, `(${m + x}, ${y})`, `(${y}, ${x})`]),
+        steps: [`Count squares from x = ${x} to the mirror line x = ${m}: that is ${m - x} squares.`, `Count ${m - x} squares past x = ${m}: ${m} + ${m - x} = ${2 * m - x}. Height y = ${y} stays the same.`, `Reflected corner = ${ans}`],
+        visual: { type: 'grid', size: 10, points: [{ x, y, label: 'A', color: C.pri }] } };
     },
   ];
 
