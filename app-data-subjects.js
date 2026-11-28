@@ -351,4 +351,5 @@
 
   D.SUBJECT_PREFIX = SUBJECT_PREFIX;
   D.addScienceBank = addScienceBank;
+  D.blendBank = blendBank;
 })();
