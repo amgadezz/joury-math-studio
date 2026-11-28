@@ -11,13 +11,13 @@
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script>window.__authHash = location.hash; /* captured before Supabase reads & clears invite/reset links */</script>
-<script src="config.js?v=202611281540"></script>
-<script src="avatar.js?v=202611281540"></script>
-<script src="app-data.js?v=202611281540"></script>
-<script src="app-data-phase2.js?v=202611281540"></script>
-<script src="app-data-subjects.js?v=202611281540"></script>
-<script src="db.js?v=202611281540"></script>
-<script src="messages.js?v=202611281540"></script>
+<script src="config.js?v=202611290130"></script>
+<script src="avatar.js?v=202611290130"></script>
+<script src="app-data.js?v=202611290130"></script>
+<script src="app-data-phase2.js?v=202611290130"></script>
+<script src="app-data-subjects.js?v=202611290130"></script>
+<script src="db.js?v=202611290130"></script>
+<script src="messages.js?v=202611290130"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F1F5F9; min-height: 100vh; }
   .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
@@ -237,7 +237,7 @@ function heatmap(A) {
     return `<div class="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5 py-2 border-b border-slate-100 last:border-0"><div class="w-full sm:w-48 shrink-0 text-sm"><span class="font-bold">${c.icon} Ch ${c.num}</span> <span class="text-slate-500">${esc(c.title)}</span></div>
       <div class="w-24 shrink-0"><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${P.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${P.progress}%"></div></div><div class="text-xs mt-0.5"><b>${P.progress}%</b> done</div></div>
       <div class="w-14 shrink-0 text-center text-sm font-bold rounded-lg py-1 ${P.accuracy != null ? heat(P.accuracy) : 'bg-slate-100 text-slate-400'}" title="first-try accuracy">${P.accuracy != null ? P.accuracy + '%' : '—'}</div>
-      <div class="flex flex-wrap gap-1">${P.lessons.map(L => `<span title="${esc(L.name)} — ${L.a ? `${L.done}/${T} complete · ${L.accuracy}% accuracy (${L.a} tries)` : L.available ? 'not practised' : 'no questions yet'}" class="text-xs px-2 py-1 rounded-md ${L.a ? heat(L.accuracy) : L.available ? 'bg-slate-100 text-slate-500' : 'bg-slate-50 text-slate-300'}">L${L.i + 1}${L.a ? ` ${L.done}/${T}` : ''}</span>`).join('')}</div>
+      <div class="flex flex-wrap gap-1">${P.lessons.map(L => `<span title="${esc(L.name)} — ${L.a ? `${L.done}/${L.target} complete · ${L.accuracy}% accuracy (${L.a} tries)` : L.available ? 'not practised' : 'no questions yet'}" class="text-xs px-2 py-1 rounded-md ${L.a ? heat(L.accuracy) : L.available ? 'bg-slate-100 text-slate-500' : 'bg-slate-50 text-slate-300'}">L${L.i + 1}${L.a ? ` ${L.done}/${L.target}` : ''}</span>`).join('')}</div>
       <div class="ml-auto text-xs text-slate-500 shrink-0 hidden md:block">${st ? `${st.a} q · ${chSpd != null ? `<b class="${chSpd >= 80 ? 'text-emerald-600' : chSpd >= 60 ? 'text-amber-600' : 'text-rose-600'}">⚡${chSpd}%</b> (${chAvgS}s/${chTgtS}s) · ` : `${Math.round(st.t / st.a / 1000)}s avg · `}${pct(st.hint, st.a)}% hints` : ''}</div></div>`; }).join('')}</div>`;
 }
 function logTable(newId) {

@@ -674,12 +674,21 @@
   // Chapter progress = average lesson progress across ALL practisable lessons.
   // A lesson is complete after LESSON_TARGET correct first-try answers. Accuracy is reported separately.
   const LESSON_TARGET = 10;
+  // how many DIFFERENT questions a lesson can produce (random generators → many; small fixed banks → few). Cached.
+  const poolCache = {};
+  function lessonPool(chId, i) {
+    const k = chId + '|' + i; if (poolCache[k] != null) return poolCache[k];
+    const f = GEN[chId] && GEN[chId][i]; if (!f) return (poolCache[k] = 0);
+    const seen = new Set(); for (let t = 0; t < 60 && seen.size < LESSON_TARGET; t++) { try { const q = f(); if (q && q.prompt) seen.add(q.prompt + "|" + q.answer + "|" + (q.options || []).slice().sort().join(",")); } catch (e) { break; } }
+    return (poolCache[k] = seen.size);
+  }
   function chapterProgress(chId, lessonStats, extraLessons) {
     const ch = findChapter(chId); if (!ch) return null;
     const st = lessonStats || {}, extra = extraLessons || [];
     const lessons = ch.lessons.map((name, i) => {
       const s = st[i] || { a: 0, c: 0 }, available = !!(GEN[chId] && GEN[chId][i]) || extra.includes(i) || s.a > 0;
-      return { i, name, available, a: s.a, c: s.c, done: Math.min(s.c, LESSON_TARGET), progress: Math.round((100 * Math.min(s.c, LESSON_TARGET)) / LESSON_TARGET), accuracy: s.a ? Math.round((100 * s.c) / s.a) : null };
+      const target = Math.max(1, Math.min(LESSON_TARGET, lessonPool(chId, i) + extra.filter((x) => x === i).length || LESSON_TARGET));
+      return { i, name, available, target, a: s.a, c: s.c, done: Math.min(s.c, target), progress: Math.round((100 * Math.min(s.c, target)) / target), accuracy: s.a ? Math.round((100 * s.c) / s.a) : null };
     });
     const av = lessons.filter((l) => l.available), a = av.reduce((n, l) => n + l.a, 0), c = av.reduce((n, l) => n + l.c, 0);
     return { lessons, available: av.length, progress: av.length ? Math.round(av.reduce((n, l) => n + l.progress, 0) / av.length) : 0, accuracy: a ? Math.round((100 * c) / a) : null, attempts: a, completeLessons: av.filter((l) => l.progress >= 100).length };
