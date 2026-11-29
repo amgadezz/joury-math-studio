@@ -24,7 +24,7 @@
   <script src="app-data-subjects.js?v=202611291600"></script>
   <script src="app-data-banks.js?v=202611291500"></script>
   <script src="app-data-images.js?v=202611291600"></script>
-  <script src="db.js?v=202611291400"></script>
+  <script src="db.js?v=202611291700"></script>
   <script src="messages.js?v=202611291400"></script>
   <style>
     body {
@@ -106,7 +106,7 @@
     (() => {
       'use strict';
       const D = window.MathStudioData, CFG = window.STUDIO_CONFIG || {}, GOAL = CFG.DAILY_GOAL || 10;
-      const KEY = 'joury_math_y6_t1_v1';
+      const KEY0 = 'joury_math_y6_t1_v1'; let KEY = KEY0;   // progress is stored per child: KEY0 + ':' + user id
       const TERM1 = D.CHAPTERS.filter(c => c.term === 1).map(c => c.id);
       const DAY = 864e5;
       const $ = s => document.querySelector(s);
@@ -117,6 +117,14 @@
       const fresh = () => ({ missionsDone: [], avatar: '🦄', xp: 0, total: 0, correct: 0, streak: 0, best: 0, dayStreak: 0, lastDay: null, daily: { date: today(), count: 0 }, stats: {}, mistakes: [], log: [], control: null, custom: [] });
       let S; try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch { S = fresh(); }
       const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
+      // Switch to the signed-in child's own saved progress. Old shared progress (before per-child storage)
+      // goes to the first child who signs in on this device, then is removed so siblings start clean.
+      function useUser(id) {
+        if (!id) return; const k = KEY0 + ':' + id; if (KEY === k) return;
+        let raw = null; try { raw = localStorage.getItem(k); if (!raw) { raw = localStorage.getItem(KEY0); if (raw) localStorage.removeItem(KEY0); } } catch { }
+        KEY = k; try { S = Object.assign(fresh(), JSON.parse(raw) || {}); } catch { S = fresh(); }
+        if (S.subjectChapters) applySubjectChapters(S.subjectChapters); persist();
+      }
       // avatar + theme (older saves stored a plain emoji)
       S.av = Avatar.norm(S.av || (S.avatar ? { c: S.avatar, bg: '#FCE7F3', a: '' } : null)); S.theme = Avatar.THEMES[S.theme] ? S.theme : 'classic';
       Avatar.applyTheme(S.theme);
@@ -665,7 +673,7 @@
         if (!r.me || !['student', 'parent'].includes(r.me.role)) { await DB.signOut(); return (err.textContent = 'This account has no access yet — ask your parent.'); }
         // ask the browser to remember the password (Chrome / Android)
         try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: $('#lu').value.trim(), password: $('#lp').value, name: r.me.name })); } catch { }
-        adoptCloudLook(); view = { name: 'home' }; render(); startCloud();
+        useUser(r.me.id); adoptCloudLook(); view = { name: 'home' }; render(); startCloud();
       }
 
       function render() {
@@ -933,7 +941,7 @@
         if (!DB.configured) { render(); setSync('local'); return; }
         const me = await DB.whoami();
         if (!me || !['student', 'parent'].includes(me.role)) { if (me) await DB.signOut(); view = { name: 'login' }; render(); return; }
-        adoptCloudLook(); render(); startCloud();
+        useUser(me.id); adoptCloudLook(); render(); startCloud();
       })();
     })();
   </script>

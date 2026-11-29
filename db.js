@@ -15,20 +15,26 @@
     if (!client || flushing) return { ok: !client ? null : true, pending: load().length };
     const q = load(); if (!q.length) return { ok: true, pending: 0 };
     const { data: s } = await client.auth.getSession(); if (!s.session) return { ok: false, pending: q.length, needLogin: true };
+    // Each queued answer belongs to the child who gave it. Only upload the signed-in child's rows
+    // (the database stamps rows with the signed-in account), keep other children's rows for their next login.
+    const uid = s.session.user.id;
+    const mine = r => r._uid ? r._uid === uid : !!(me && me.id === uid && r.student === me.name);
+    const own = q.filter(mine), others = q.filter(r => !mine(r));
+    if (!own.length) return { ok: true, pending: 0 };
     flushing = true;
     try {
-      for (let i = 0; i < q.length; i += 200) {
-        const { error } = await client.from('attempts').insert(q.slice(i, i + 200));
-        if (error) { save(q.slice(i)); return { ok: false, pending: q.length - i, error }; }
+      for (let i = 0; i < own.length; i += 200) {
+        const { error } = await client.from('attempts').insert(own.slice(i, i + 200).map(({ _uid, ...r }) => r));
+        if (error) { save([...others, ...own.slice(i)]); return { ok: false, pending: own.length - i, error }; }
       }
-      save([]); return { ok: true, pending: 0 };
+      save([...others, ...load().slice(q.length)]); return { ok: true, pending: 0 };
     } catch (e) { return { ok: false, pending: load().length, error: e }; }
     finally { flushing = false; }
   }
 
   window.DB = {
     configured, client,
-    pending: () => load().length,
+    pending: () => load().filter(r => !r._uid || !me || r._uid === me.id).length,
     clearQueue: () => save([]),
     me: () => me,
     // Returns { id, role, name } for the signed-in user, or null. Uses the cached profile when offline.
@@ -65,7 +71,7 @@
       return data || {};
     },
     async signOut() { try { await flush(); } catch {} me = null; try { localStorage.removeItem(storageKey + '-profile'); } catch {} await client.auth.signOut(); },
-    async logAttempt(row) { save([...load(), { student: me?.name || 'student', ...row }]); return flush(); },
+    async logAttempt(row) { save([...load(), { student: me?.name || 'student', _uid: me?.id || null, ...row }]); return flush(); },
     flush,
     // this child's settings (mission, unlocked chapters); parents pass the child's id
     async getControl(kid) { if (!client) return null; const id = kid || me?.id; if (!id) return null; const { data } = await client.from('kid_control').select('*').eq('student_id', id).maybeSingle(); return data; },
@@ -77,7 +83,7 @@
         client.rpc('student_points'),
       ]);
       if (m.error || w.error) return null;
-      const pendingXp = load().reduce((s, r) => s + (r.xp || 0), 0);
+      const pendingXp = load().filter(r => r._uid ? r._uid === me?.id : r.student === me?.name).reduce((s, r) => s + (r.xp || 0), 0);
       return { milestones: m.data, wishes: w.data, earned: p.error ? null : Number(p.data) + pendingXp };
     },
     async addWish(row) { const { error } = await client.from('wishlist').insert(row); return error; },
