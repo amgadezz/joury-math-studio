@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" style="background:#FFFFFF;font-family:'Segoe UI',Arial,sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16A34A"/>
+    </marker>
+  </defs>
+  <rect width="800" height="520" fill="#FFFFFF"/>
+  <text x="400" y="44" text-anchor="middle" font-size="24" font-weight="800" fill="#0F172A">Law of Reflection &amp; Plane Mirrors</text>
+  <line x1="80" y1="62" x2="720" y2="62" stroke="#E2E8F0" stroke-width="2"/>
+  <rect x="140" y="380" width="520" height="16" fill="#94A3B8"/><line x1="400" y1="140" x2="400" y2="380" stroke="#64748B" stroke-width="3" stroke-dasharray="8 6"/><text x="400" y="125" text-anchor="middle" font-size="16" font-weight="700" fill="#475569">Normal</text><line x1="200" y1="180" x2="400" y2="380" stroke="#2563EB" stroke-width="4" marker-end="url(#arrBlue)"/><text x="240" y="280" font-size="16" font-weight="700" fill="#2563EB">Incident (i)</text><line x1="400" y1="380" x2="600" y2="180" stroke="#DC2626" stroke-width="4" marker-end="url(#arrRed)"/><text x="530" y="280" font-size="16" font-weight="700" fill="#DC2626">Reflected (r)</text><text x="400" y="445" text-anchor="middle" font-size="20" font-weight="800" fill="#0F172A">Angle i = Angle r</text>
+</svg>

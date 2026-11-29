@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" style="background:#FFFFFF;font-family:'Segoe UI',Arial,sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16A34A"/>
+    </marker>
+  </defs>
+  <rect width="800" height="520" fill="#FFFFFF"/>
+  <text x="400" y="44" text-anchor="middle" font-size="24" font-weight="800" fill="#0F172A">Conductors, Insulators &amp; Electrical Safety</text>
+  <line x1="80" y1="62" x2="720" y2="62" stroke="#E2E8F0" stroke-width="2"/>
+  <rect x="70" y="160" width="300" height="210" rx="16" fill="#DBEAFE" stroke="#2563EB" stroke-width="3"/><text x="220.0" y="261.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">Conductors</text><text x="220.0" y="283.0" text-anchor="middle" font-size="14" font-weight="600" fill="#475569">Copper, Iron (Flow)</text><rect x="430" y="160" width="300" height="210" rx="16" fill="#FEF3C7" stroke="#D97706" stroke-width="3"/><text x="580.0" y="261.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">Insulators</text><text x="580.0" y="283.0" text-anchor="middle" font-size="14" font-weight="600" fill="#475569">Plastic, Rubber (Safe)</text>
+</svg>

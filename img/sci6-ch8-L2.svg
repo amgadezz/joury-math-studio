@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" style="background:#FFFFFF;font-family:'Segoe UI',Arial,sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16A34A"/>
+    </marker>
+  </defs>
+  <rect width="800" height="520" fill="#FFFFFF"/>
+  <text x="400" y="44" text-anchor="middle" font-size="24" font-weight="800" fill="#0F172A">Friction: Useful Effects &amp; Lubrication</text>
+  <line x1="80" y1="62" x2="720" y2="62" stroke="#E2E8F0" stroke-width="2"/>
+  <rect x="120" y="310" width="560" height="30" fill="#CBD5E1"/><rect x="300" y="220" width="200" height="90" rx="16" fill="#DBEAFE" stroke="#2563EB" stroke-width="3"/><text x="400.0" y="271.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">Moving Block</text><line x1="510" y1="265" x2="620" y2="265" stroke="#16A34A" stroke-width="4" marker-end="url(#arrGreen)"/><text x="570" y="245" text-anchor="middle" font-size="16" font-weight="700" fill="#16A34A">Motion</text><line x1="290" y1="265" x2="180" y2="265" stroke="#DC2626" stroke-width="4" marker-end="url(#arrRed)"/><text x="230" y="245" text-anchor="middle" font-size="16" font-weight="700" fill="#DC2626">Friction</text><text x="400" y="405" text-anchor="middle" font-size="17" font-weight="700" fill="#D97706">Oil (Lubricant) Reduces Friction</text>
+</svg>

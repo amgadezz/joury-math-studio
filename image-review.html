@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StudyPal · Image review</title><script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="app-data.js?v=202611291400"></script><script src="app-data-phase2.js?v=202611291400"></script><script src="app-data-subjects.js?v=202611291400"></script><script src="app-data-banks.js?v=202611291400"></script>
+</head><body class="bg-slate-100 text-slate-800 p-4"><div class="max-w-5xl mx-auto">
+<h1 class="text-2xl font-extrabold">🖼 Image review</h1>
+<p class="text-sm text-slate-600 mb-4">All images in <code>img/images_index.json</code>. <b class="text-rose-600">Held back</b> images are not shown in the app until their <code>check</code> is set to <code>"none"</code> (after fixing) and <code>python tools/build_images.py</code> is run. Under each image: sample questions that would show it.</p>
+<div id="out" class="grid md:grid-cols-2 gap-4"></div></div>
+<script>
+const D=window.MathStudioData, esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+fetch('img/images_index.json?'+Date.now()).then(r=>r.json()).then(idx=>{
+  const imgs=idx.map(x=>({...x,l:+((x.file.match(/-L(\d+)/)||[])[1]),ok:x.approved||String(x.check||'none').trim().toLowerCase()==='none',
+    t:[...new Set([...(x.tags||[]),...(x.labels||[])].map(t=>t.toLowerCase().trim()).filter(t=>t.length>2&&t!==String(x.lesson).toLowerCase()))]}));
+  const best=q=>{let b=null,bs=0;const txt=' '+[q.prompt,q.answer,...(q.options||[])].join(' ').toLowerCase()+' ';
+    imgs.filter(x=>x.ok&&x.chapter===q.chapter).forEach(x=>{const sc=x.t.reduce((a,t)=>a+(txt.includes(t)?(t.includes(' ')?2:1):0),0)+(x.l===q.lesson?1.5:0);if(sc>bs){bs=sc;b=x}});return b};
+  const matched={};const chs=[...new Set(imgs.map(x=>x.chapter))];
+  chs.forEach(ch=>{const c=D.findChapter(ch);if(!c)return;c.lessons.forEach((_,i)=>{const seen=new Set();for(let k=0;k<40;k++){const q=D.generate(ch,i);if(!q)break;if(seen.has(q.prompt))continue;seen.add(q.prompt);const b=best({...q,chapter:ch,lesson:i});if(b)(matched[b.file]=matched[b.file]||[]).push(q.prompt)}})});
+  out.innerHTML=imgs.map(x=>`<div class="bg-white rounded-2xl p-4 shadow-sm border-2 ${x.ok?'border-transparent':'border-rose-300'}">
+   <div class="flex justify-between gap-2 text-xs font-bold"><span>${esc(x.chapter)} · L${x.l+1}: ${esc(x.lesson)}</span><span class="${x.ok?'text-emerald-600':'text-rose-600'}">${x.ok?'✓ in app':'✗ held back'}</span></div>
+   <img src="${esc(x.file)}" class="w-full max-h-80 object-contain my-2 bg-slate-50 rounded-xl">
+   <div class="text-sm">${esc(x.caption)}</div>${x.ok?'':`<div class="text-sm text-rose-700 mt-1">⚠ ${esc(x.check)}</div>`}
+   <div class="text-xs text-slate-500 mt-1">Labels: ${esc((x.labels||[]).join(' · '))}</div>
+   <details class="mt-2 text-sm"><summary class="cursor-pointer font-semibold">${(matched[x.file]||[]).length} matched questions</summary><ul class="list-disc pl-5 mt-1 text-slate-600">${(matched[x.file]||[]).slice(0,30).map(p=>`<li>${esc(p)}</li>`).join('')}</ul></details></div>`).join('');
+});
+</script></body></html>

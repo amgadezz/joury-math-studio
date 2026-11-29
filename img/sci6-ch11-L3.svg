@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" style="background:#FFFFFF;font-family:'Segoe UI',Arial,sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16A34A"/>
+    </marker>
+  </defs>
+  <rect width="800" height="520" fill="#FFFFFF"/>
+  <text x="400" y="44" text-anchor="middle" font-size="24" font-weight="800" fill="#0F172A">The Moon's Orbit &amp; Eight Moon Phases</text>
+  <line x1="80" y1="62" x2="720" y2="62" stroke="#E2E8F0" stroke-width="2"/>
+  <circle cx="140" cy="260" r="45" fill="#1E293B"/><text x="140" y="335" text-anchor="middle" font-size="16" font-weight="700">New Moon</text><circle cx="315" cy="260" r="45" fill="#1E293B"/><path d="M315 215 A45 45 0 0 1 315 305 Z" fill="#FDE047"/><text x="315" y="335" text-anchor="middle" font-size="16" font-weight="700">First Quarter</text><circle cx="490" cy="260" r="45" fill="#FDE047" stroke="#EAB308" stroke-width="3"/><text x="490" y="335" text-anchor="middle" font-size="16" font-weight="700">Full Moon</text><circle cx="660" cy="260" r="45" fill="#1E293B"/><path d="M660 215 A45 45 0 0 0 660 305 Z" fill="#FDE047"/><text x="660" y="335" text-anchor="middle" font-size="16" font-weight="700">Last Quarter</text><text x="400" y="425" text-anchor="middle" font-size="17" font-weight="700" fill="#334155">1 Lunar Orbit = ~28 to 29.5 Days</text>
+</svg>

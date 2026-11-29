@@ -13,17 +13,18 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="avatar.js?v=202611291300"></script>
+<script src="avatar.js?v=202611291400"></script>
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611291300"></script>
-<script src="app-data.js?v=202611291300"></script>
-<script src="app-data-phase2.js?v=202611291300"></script>
-<script src="app-data-subjects.js?v=202611291300"></script>
-<script src="app-data-banks.js?v=202611291300"></script>
-<script src="db.js?v=202611291300"></script>
-<script src="messages.js?v=202611291300"></script>
+<script src="config.js?v=202611291400"></script>
+<script src="app-data.js?v=202611291400"></script>
+<script src="app-data-phase2.js?v=202611291400"></script>
+<script src="app-data-subjects.js?v=202611291400"></script>
+<script src="app-data-banks.js?v=202611291400"></script>
+<script src="app-data-images.js?v=202611291400"></script>
+<script src="db.js?v=202611291400"></script>
+<script src="messages.js?v=202611291400"></script>
 <style>
   body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; min-height: 100vh; background-attachment: fixed !important; }
   .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
@@ -488,10 +489,17 @@ function chapterView(id) {
   <div class="flex flex-col md:grid md:grid-cols-2 gap-2 md:gap-3">${c.lessons.map((l, i) => { const L = P.lessons[i], m = L.a ? L.progress : null, ok = D.hasLesson(id, i) || customFor(id).some(q => q.lesson === i);
     return `<button ${ok ? `data-practice="${id}" data-lesson="${i}"` : 'disabled'} class="card p-4 flex items-center gap-3 text-left ${ok ? '' : 'opacity-50'}" style="min-height:60px">
       <span class="w-9 h-9 rounded-full grid place-items-center font-bold ${m == null ? 'bg-slate-100 text-slate-500' : m >= 80 ? 'bg-emerald-100 text-emerald-700' : m >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}">${i + 1}</span>
-      <span class="flex-1 min-w-0"><span class="block font-semibold">${esc(l)}</span>${L.a ? `<span class="block h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5"><span class="block h-full ${L.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-400'}" style="width:${L.progress}%"></span></span>` : ''}</span>
+      ${lessonImage(id, i) ? `<img src="${lessonImage(id, i).f}" alt="" loading="lazy" class="w-12 h-12 object-cover rounded-lg shrink-0 bg-white">` : ''}<span class="flex-1 min-w-0"><span class="block font-semibold">${esc(l)}</span>${L.a ? `<span class="block h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5"><span class="block h-full ${L.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-400'}" style="width:${L.progress}%"></span></span>` : ''}</span>
       <span class="text-sm text-right text-slate-500 shrink-0">${!L.a ? (ok ? 'Start' : 'Soon') : L.progress >= 100 ? '<b class="text-emerald-600">✓ Done</b>' : `<b>${L.done}/${L.target}</b>`}${L.a ? `<span class="block text-xs">${L.accuracy}% right</span>` : ''}</span></button>`; }).join('')}</div>`;
 }
 
+// Lesson pictures (img/images_index.json → app-data-images.js). Best tag match within the chapter; same lesson wins ties.
+const imageFor = q => { const L = (D.IMAGES || []).filter(x => x.ch === q.chapter); if (!L.length) return null;
+  const txt = ' ' + [q.prompt, q.answer, ...(q.options || [])].join(' ').toLowerCase() + ' ';
+  let best = null, bs = 0; L.forEach(x => { const sc = x.t.reduce((a, t) => a + (txt.includes(t) ? (t.includes(' ') ? 2 : 1) : 0), 0) + (x.l === q.lesson ? 1.5 : 0); if (sc > bs) { bs = sc; best = x; } });
+  return best; };
+const lessonImage = (ch, i) => (D.IMAGES || []).find(x => x.ch === ch && x.l === i);
+const picHTML = x => x ? `<figure class="my-2"><img src="${x.f}" alt="${esc(x.cap)}" loading="lazy" class="w-full max-h-80 object-contain rounded-xl bg-white"><figcaption class="text-xs text-slate-500 text-center mt-1">${esc(x.cap)}</figcaption></figure>` : '';
 function quizView() {
   const q = quiz.list[quiz.i], c = chapter(q.chapter), N = quiz.list.length, mock = quiz.mode === 'mock';
   const ph = quiz.phase, done = ph === 'right' || ph === 'reveal';
@@ -505,7 +513,7 @@ function quizView() {
     input = `<form id="ansForm" class="flex gap-2"><input id="ans" ${done ? 'disabled' : ''} autocomplete="off" inputmode="${numeric ? 'decimal' : 'text'}" class="flex-1 min-w-0 border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-2xl font-bold ${ph === 'retry' ? 'shake border-amber-400' : ''}" style="min-height:60px" placeholder="Your answer"><button ${done ? 'disabled' : ''} class="btn bg-indigo-600 text-white px-6 text-lg disabled:opacity-40">Check</button></form>
     ${!numeric && !done ? '<div class="text-xs text-slate-400 mt-2">Tip: use - for negative numbers</div>' : ''}`;
   }
-  const vis = D.renderVisualSVG(q.visual), tgtSec = D.defaultTargetSec(q), tookSec = quiz.lastTimeMs != null ? Math.max(1, Math.round(quiz.lastTimeMs / 1000)) : null;
+  const vis = D.renderVisualSVG(q.visual) || picHTML(imageFor(q)), tgtSec = D.defaultTargetSec(q), tookSec = quiz.lastTimeMs != null ? Math.max(1, Math.round(quiz.lastTimeMs / 1000)) : null;
   let fb = '';
   if (ph === 'hint') fb = `<div class="card p-4 mt-4 border-2 border-indigo-100 pop"><div class="font-bold text-indigo-700 mb-2">💡 Visual hint</div>${vis}<p class="mt-3 font-medium">${esc(q.steps[0])}</p></div>`;
   if (ph === 'retry') fb = `<div class="card p-4 mt-4 border-2 border-amber-300 bg-amber-50 pop"><div class="font-extrabold text-amber-800 text-lg">Not quite — let's see how 💡</div><div class="bg-white rounded-xl p-2 my-3">${vis}</div><p class="font-medium">${esc(q.steps[0])}</p><p class="mt-2 font-bold text-amber-800">You've got one more try! 💪</p></div>`;

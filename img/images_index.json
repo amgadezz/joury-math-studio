@@ -1,0 +1,1433 @@
+[
+  {
+    "file": "img/sci6-ch1-L0.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "Human Organ Systems & Function of Circulation",
+    "caption": "Circular blood flow showing the heart delivering oxygen and nutrients and removing carbon dioxide.",
+    "tags": [
+      "circulation",
+      "circulatory system",
+      "heart",
+      "oxygen",
+      "nutrients",
+      "carbon dioxide",
+      "body cells",
+      "blood flow",
+      "transport",
+      "waste"
+    ],
+    "labels": [
+      "Human Organ Systems & Function of Circulation",
+      "Heart",
+      "Oxygen & Nutrients",
+      "Body Cells",
+      "Carbon Dioxide"
+    ],
+    "good_for": [
+      "identify what blood delivers to body cells",
+      "name the waste gas carried away from cells",
+      "explain the main role of the heart in circulation"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch1-L1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "Structure and Chambers of the Heart",
+    "caption": "Cross-section of the heart showing its four chambers, septum, and downward blood flow.",
+    "tags": [
+      "heart",
+      "chambers",
+      "right atrium",
+      "right ventricle",
+      "left atrium",
+      "left ventricle",
+      "septum",
+      "oxygenated",
+      "deoxygenated",
+      "blood flow"
+    ],
+    "labels": [
+      "Structure and Chambers of the Heart",
+      "Right Atrium",
+      "Right Ventricle",
+      "Left Atrium",
+      "Left Ventricle",
+      "Septum"
+    ],
+    "good_for": [
+      "name the chamber that pumps blood to the body",
+      "identify the wall that separates the left and right sides",
+      "trace blood flow from atria to ventricles"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch1-L2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "Blood Vessels: Arteries, Veins & Capillaries",
+    "caption": "Side-by-side comparison of thick-walled arteries, tiny capillaries, and valved veins.",
+    "tags": [
+      "blood vessels",
+      "artery",
+      "arteries",
+      "vein",
+      "veins",
+      "capillaries",
+      "valves",
+      "thick wall",
+      "blood flow",
+      "exchange"
+    ],
+    "labels": [
+      "Blood Vessels: Arteries, Veins & Capillaries",
+      "Artery (Thick Wall)",
+      "Away from Heart",
+      "Capillaries (Tiny)",
+      "Vein (Has Valves)",
+      "To Heart"
+    ],
+    "good_for": [
+      "identify which blood vessel has valves",
+      "compare artery walls with vein walls",
+      "name the vessel that carries blood away from the heart"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch1-L3.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "Blood Composition: RBCs, WBCs & Platelets",
+    "caption": "Cross-section of a blood vessel showing red blood cells, white blood cells, platelets, and plasma.",
+    "tags": [
+      "blood",
+      "red blood cells",
+      "white blood cells",
+      "platelets",
+      "plasma",
+      "oxygen",
+      "germs",
+      "clotting",
+      "clot",
+      "composition"
+    ],
+    "labels": [
+      "Blood Composition: RBCs, WBCs & Platelets",
+      "Red Blood Cells (carry oxygen)",
+      "White Blood Cells (fight germs)",
+      "Platelets (clot blood)",
+      "Plasma (liquid)"
+    ],
+    "good_for": [
+      "name the blood component that carries oxygen",
+      "identify which part helps blood clot",
+      "match white blood cells to fighting germs"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch1-L4.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "Double Circulation and Pulse Rate",
+    "caption": "Figure-eight double circulation loop between lungs, heart, and body, plus pulse rate.",
+    "tags": [
+      "double circulation",
+      "pulse",
+      "pulse rate",
+      "heartbeat",
+      "lungs",
+      "heart",
+      "body",
+      "oxygen",
+      "figure eight",
+      "circuit"
+    ],
+    "labels": [
+      "Double Circulation and Pulse Rate",
+      "Lungs (Gets Oxygen)",
+      "Heart (Pumps Twice)",
+      "Body (Uses Oxygen)",
+      "Pulse = Heartbeat"
+    ],
+    "good_for": [
+      "explain why human circulation is called double circulation",
+      "trace where blood picks up oxygen",
+      "define what pulse rate measures"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch3-L1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch3",
+    "lesson": "Mechanical vs Chemical Digestion & Absorption",
+    "caption": "Three-step digestion flow showing mechanical chewing, chemical enzymes, and nutrient absorption into blood.",
+    "tags": [
+      "digestion",
+      "mechanical digestion",
+      "chemical digestion",
+      "absorption",
+      "chewing",
+      "enzymes",
+      "small intestine",
+      "blood",
+      "nutrients"
+    ],
+    "labels": [
+      "Mechanical vs Chemical Digestion & Absorption",
+      "Mechanical: Chewing",
+      "Chemical: Enzymes",
+      "Absorption: Into Blood"
+    ],
+    "good_for": [
+      "distinguish mechanical from chemical digestion",
+      "identify where nutrients enter the blood",
+      "name what breaks food down chemically"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch2-L0.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "Respiratory Organs & Gas Exchange in Alveoli",
+    "caption": "Respiratory tract leading to lungs and zoomed-in alveoli showing oxygen and carbon dioxide exchange.",
+    "tags": [
+      "respiratory system",
+      "trachea",
+      "lungs",
+      "alveoli",
+      "gas exchange",
+      "oxygen",
+      "carbon dioxide",
+      "breathing"
+    ],
+    "labels": [
+      "Respiratory Organs & Gas Exchange in Alveoli",
+      "Trachea",
+      "Lungs",
+      "Alveoli",
+      "Oxygen In",
+      "Carbon Dioxide Out"
+    ],
+    "good_for": [
+      "name the air sacs where gas exchange occurs",
+      "identify the windpipe leading to the lungs",
+      "state which gas enters the blood"
+    ],
+    "check": "Alveoli pointer line points to capillary; Oxygen In arrow direction unclear — regenerate"
+  },
+  {
+    "file": "img/sci6-ch2-L1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "Mechanics of Inhalation and Exhalation",
+    "caption": "Side-by-side comparison of chest and diaphragm movement during inhalation and exhalation.",
+    "tags": [
+      "inhalation",
+      "exhalation",
+      "breathing",
+      "diaphragm",
+      "ribcage",
+      "lungs",
+      "inhale",
+      "exhale"
+    ],
+    "labels": [
+      "Mechanics of Inhalation and Exhalation",
+      "Inhale (Breathe In)",
+      "Inhale: Air In",
+      "Diaphragm Down",
+      "Exhale (Breathe Out)",
+      "Exhale: Air Out",
+      "Diaphragm Up"
+    ],
+    "good_for": [
+      "describe diaphragm movement when breathing in",
+      "compare ribcage movement during inhale and exhale",
+      "explain how air enters the lungs"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch2-L2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "Gas Exchange vs Cellular Respiration",
+    "caption": "Comparison of gas exchange in lungs with cellular respiration making energy inside cells.",
+    "tags": [
+      "gas exchange",
+      "cellular respiration",
+      "lungs",
+      "cells",
+      "glucose",
+      "oxygen",
+      "carbon dioxide",
+      "energy"
+    ],
+    "labels": [
+      "Gas Exchange vs Cellular Respiration",
+      "Gas Exchange",
+      "In Lungs",
+      "O2 in",
+      "CO2 out",
+      "Cellular Respiration",
+      "In Cells",
+      "Glucose",
+      "O2",
+      "Makes Energy"
+    ],
+    "good_for": [
+      "distinguish gas exchange from cellular respiration",
+      "name the reactants needed for cellular respiration",
+      "state where cellular respiration happens"
+    ],
+    "check": "Duplicate O2 circle at bottom-left of cell"
+  },
+  {
+    "file": "img/sci6-ch2-L3.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "Skeletal System & Antagonistic Muscles",
+    "caption": "Bent arm diagram showing contracted biceps, relaxed triceps, elbow joint, and bones.",
+    "tags": [
+      "skeletal system",
+      "antagonistic muscles",
+      "biceps",
+      "triceps",
+      "elbow joint",
+      "bones",
+      "contract",
+      "relax"
+    ],
+    "labels": [
+      "Skeletal System & Antagonistic Muscles",
+      "Biceps Contracts",
+      "Triceps Relaxes",
+      "Elbow Joint",
+      "Bones"
+    ],
+    "good_for": [
+      "identify which muscle contracts to bend the arm",
+      "explain why muscles work in antagonistic pairs",
+      "name the joint at the elbow"
+    ],
+    "check": "One green motion arrow points downward toward elbow crease"
+  },
+  {
+    "file": "img/sci6-ch3-L0.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch3",
+    "lesson": "Alimentary Canal: Mouth to Rectum",
+    "caption": "Human digestive tract in order from mouth through oesophagus, stomach, intestines, to rectum.",
+    "tags": [
+      "alimentary canal",
+      "digestive system",
+      "mouth",
+      "oesophagus",
+      "stomach",
+      "small intestine",
+      "large intestine",
+      "rectum"
+    ],
+    "labels": [
+      "Alimentary Canal: Mouth to Rectum",
+      "Mouth",
+      "Oesophagus",
+      "Stomach",
+      "Small Intestine",
+      "Large Intestine",
+      "Rectum"
+    ],
+    "good_for": [
+      "order the organs of the alimentary canal",
+      "name the tube between mouth and stomach",
+      "identify where water is absorbed"
+    ],
+    "check": "Duplicate unpointed Large Intestine label at bottom-left"
+  },
+  {
+    "file": "img/sci6-ch5-L0.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch5",
+    "lesson": "Infectious Diseases, Pathogens & Hosts",
+    "caption": "A pathogen invading a host organism and causing infectious disease.",
+    "tags": [
+      "pathogen",
+      "host",
+      "infectious disease",
+      "parasite",
+      "infection",
+      "germs",
+      "microorganism",
+      "spread"
+    ],
+    "labels": [
+      "Infectious Diseases, Pathogens & Hosts",
+      "Pathogen (Germ)",
+      "Invades",
+      "Host (Human/Animal)",
+      "Infectious Disease"
+    ],
+    "good_for": [
+      "define what a pathogen is",
+      "identify what a host provides to a parasite",
+      "explain how infectious diseases start"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch5-L1.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch5",
+    "lesson": "Types of Pathogens: Bacteria, Viruses & Fungi",
+    "caption": "Three main pathogen types: bacteria, viruses, and fungi.",
+    "tags": [
+      "bacteria",
+      "viruses",
+      "fungi",
+      "pathogens",
+      "cholera",
+      "flu",
+      "athlete's foot",
+      "microbes"
+    ],
+    "labels": [
+      "Types of Pathogens: Bacteria, Viruses & Fungi",
+      "Bacteria",
+      "Viruses",
+      "Fungi"
+    ],
+    "good_for": [
+      "name the three main types of pathogens",
+      "match a disease to its pathogen type",
+      "identify which pathogen needs a host cell"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch5-L2.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch5",
+    "lesson": "Modes of Transmission & Vectors",
+    "caption": "Three ways pathogens spread: direct contact, air droplets, and insect vectors.",
+    "tags": [
+      "transmission",
+      "vectors",
+      "mosquito",
+      "droplets",
+      "contact",
+      "malaria",
+      "spread",
+      "germs"
+    ],
+    "labels": [
+      "Modes of Transmission & Vectors",
+      "Direct Contact",
+      "Air Droplets",
+      "Insect Vector"
+    ],
+    "good_for": [
+      "define what a vector is",
+      "give an example of an insect vector",
+      "list three ways diseases spread"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch5-L3.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch5",
+    "lesson": "Natural Defences: Skin, Mucus & Stomach Acid",
+    "caption": "Body's natural barriers blocking pathogens: skin, tears, mucus, and stomach acid.",
+    "tags": [
+      "natural defences",
+      "skin",
+      "mucus",
+      "stomach acid",
+      "tears",
+      "barriers",
+      "immunity",
+      "pathogens"
+    ],
+    "labels": [
+      "Natural Defences: Skin, Mucus & Stomach Acid",
+      "Skin (Barrier)",
+      "Tears (Kill Germs)",
+      "Mucus (Traps Dust)",
+      "Stomach Acid (Kills Bacteria)"
+    ],
+    "good_for": [
+      "name four natural body defences",
+      "explain how stomach acid protects us",
+      "identify what traps germs in the airways"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch5-L4.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch5",
+    "lesson": "Hygiene & Disease Prevention",
+    "caption": "Daily hygiene habits that prevent pathogen spread: handwashing, clean food, and vaccines.",
+    "tags": [
+      "hygiene",
+      "prevention",
+      "handwashing",
+      "soap",
+      "clean water",
+      "vaccines",
+      "health",
+      "germs"
+    ],
+    "labels": [
+      "Hygiene & Disease Prevention",
+      "Wash Hands",
+      "Cook Food Well",
+      "Clean Water",
+      "Stop Germs"
+    ],
+    "good_for": [
+      "name the best habit to stop contact germs",
+      "explain why washing hands with soap works",
+      "list ways to prevent food-borne illness"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch6-L0.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch6",
+    "lesson": "Producers, Consumers & Decomposers",
+    "caption": "Three ecosystem roles: green plant producers, animal consumers, and fungal/bacterial decomposers.",
+    "tags": [
+      "producers",
+      "consumers",
+      "decomposers",
+      "ecosystem",
+      "plants",
+      "animals",
+      "fungi",
+      "photosynthesis"
+    ],
+    "labels": [
+      "Producers, Consumers & Decomposers",
+      "Producer (Plant)",
+      "Consumer (Animal)",
+      "Decomposer (Fungi/Bacteria)"
+    ],
+    "good_for": [
+      "identify the role of green plants",
+      "name what breaks down dead matter",
+      "distinguish producers from consumers"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch6-L1.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch6",
+    "lesson": "Food Chains, Trophic Levels & Energy Transfer",
+    "caption": "A four-link food chain showing energy arrows from Sun to grass, rabbit, and fox.",
+    "tags": [
+      "food chain",
+      "energy transfer",
+      "arrows",
+      "sun",
+      "producer",
+      "herbivore",
+      "carnivore",
+      "trophic level"
+    ],
+    "labels": [
+      "Food Chains, Trophic Levels & Energy Transfer",
+      "Sun",
+      "Grass (Producer)",
+      "Rabbit (Herbivore)",
+      "Fox (Predator)"
+    ],
+    "good_for": [
+      "state what the arrows in a food chain show",
+      "identify the primary consumer",
+      "name the energy source for all food chains"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch6-L2.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch6",
+    "lesson": "Food Webs & Interdependence",
+    "caption": "Interconnected food web showing how removing one species affects predators and prey.",
+    "tags": [
+      "food web",
+      "interdependence",
+      "predator",
+      "prey",
+      "ecosystem",
+      "population",
+      "links",
+      "habitat"
+    ],
+    "labels": [
+      "Food Webs & Interdependence",
+      "Plants",
+      "Mouse",
+      "Rabbit",
+      "Owl",
+      "Fox"
+    ],
+    "good_for": [
+      "predict what happens if one animal disappears",
+      "explain interdependence in a food web",
+      "count food chains inside a food web"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch6-L3.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch6",
+    "lesson": "Energy Loss & Bioaccumulation",
+    "caption": "Energy decreases up the food chain while non-breaking toxins build up in top predators.",
+    "tags": [
+      "energy loss",
+      "bioaccumulation",
+      "toxins",
+      "pesticides",
+      "pyramid",
+      "predators",
+      "heat",
+      "trophic"
+    ],
+    "labels": [
+      "Energy Loss & Bioaccumulation",
+      "Energy Lost as Heat",
+      "Toxins Build Up",
+      "Top Predator"
+    ],
+    "good_for": [
+      "explain why less energy reaches top predators",
+      "define bioaccumulation",
+      "identify which level has highest toxin concentration"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch7-L0.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch7",
+    "lesson": "Structure and Layers of the Earth",
+    "caption": "Cross-section of Earth showing Crust, Mantle, Outer Core, and Inner Core.",
+    "tags": [
+      "earth layers",
+      "crust",
+      "mantle",
+      "outer core",
+      "inner core",
+      "structure",
+      "earth",
+      "geology"
+    ],
+    "labels": [
+      "Structure and Layers of the Earth",
+      "Crust",
+      "Mantle",
+      "Outer Core",
+      "Inner Core"
+    ],
+    "good_for": [
+      "name the outermost layer of the Earth",
+      "order Earth's layers from outside to inside",
+      "identify the solid metal centre"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch7-L1.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch7",
+    "lesson": "Igneous Rocks: Magma, Lava, Intrusive & Extrusive",
+    "caption": "Comparison of intrusive igneous rock cooling slowly underground vs extrusive cooling fast on surface.",
+    "tags": [
+      "igneous rock",
+      "magma",
+      "lava",
+      "intrusive",
+      "extrusive",
+      "granite",
+      "basalt",
+      "crystals"
+    ],
+    "labels": [
+      "Igneous Rocks: Magma, Lava, Intrusive & Extrusive",
+      "Extrusive (Lava, Fast)",
+      "Tiny Crystals",
+      "Intrusive (Magma, Slow)",
+      "Large Crystals"
+    ],
+    "good_for": [
+      "explain why granite has larger crystals than basalt",
+      "distinguish magma from lava",
+      "compare intrusive and extrusive cooling"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch7-L2.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch7",
+    "lesson": "Sedimentary Rocks: Weathering, Erosion & Compaction",
+    "caption": "Four-step formation of sedimentary rock: weathering, erosion, deposition, and compaction.",
+    "tags": [
+      "sedimentary rock",
+      "weathering",
+      "erosion",
+      "deposition",
+      "compaction",
+      "layers",
+      "strata",
+      "fossils"
+    ],
+    "labels": [
+      "Sedimentary Rocks: Weathering, Erosion & Compaction",
+      "Weathering",
+      "Erosion",
+      "Deposition",
+      "Compaction"
+    ],
+    "good_for": [
+      "order the steps of sedimentary rock formation",
+      "explain why sedimentary rocks have layers",
+      "name the rock type that holds fossils"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch7-L3.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch7",
+    "lesson": "Metamorphic Rocks & the Rock Cycle",
+    "caption": "Heat and pressure transforming sedimentary or igneous rocks into metamorphic rock.",
+    "tags": [
+      "metamorphic rock",
+      "rock cycle",
+      "heat",
+      "pressure",
+      "marble",
+      "slate",
+      "limestone",
+      "transformation"
+    ],
+    "labels": [
+      "Metamorphic Rocks & the Rock Cycle",
+      "Sedimentary / Igneous",
+      "Heat & Pressure",
+      "Metamorphic Rock"
+    ],
+    "good_for": [
+      "state what turns limestone into marble",
+      "name the two forces that form metamorphic rock",
+      "trace the rock cycle"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch7-L4.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch7",
+    "lesson": "Fossil Formation: Mould, Cast & Trace Fossils",
+    "caption": "Three fossil types: hollow mould, mineral-filled cast, and trace fossils like footprints.",
+    "tags": [
+      "fossils",
+      "mould fossil",
+      "cast fossil",
+      "trace fossil",
+      "footprints",
+      "imprint",
+      "sediment",
+      "remains"
+    ],
+    "labels": [
+      "Fossil Formation: Mould, Cast & Trace Fossils",
+      "Mould Fossil",
+      "Cast Fossil",
+      "Trace Fossil"
+    ],
+    "good_for": [
+      "distinguish a mould fossil from a cast fossil",
+      "give an example of a trace fossil",
+      "explain how fossils form in sediment"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch7-L5.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch7",
+    "lesson": "Soil Types (Sandy, Clay, Loam) & Humus",
+    "caption": "Comparison of sandy soil, clay soil, and fertile loam with humus.",
+    "tags": [
+      "soil",
+      "sandy soil",
+      "clay soil",
+      "loam",
+      "humus",
+      "drainage",
+      "particles",
+      "fertility"
+    ],
+    "labels": [
+      "Soil Types (Sandy, Clay, Loam) & Humus",
+      "Sandy (Drains Fast)",
+      "Clay (Holds Water)",
+      "Loam + Humus (Best)"
+    ],
+    "good_for": [
+      "explain why sandy soil drains fast",
+      "define humus in soil",
+      "identify the best soil for growing crops"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch8-L0.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch8",
+    "lesson": "Understanding Forces & Force Meters (Newtons)",
+    "caption": "A force meter (spring balance) measuring pull force in Newtons (N).",
+    "tags": [
+      "force",
+      "newton",
+      "force meter",
+      "spring balance",
+      "push",
+      "pull",
+      "measure",
+      "unit"
+    ],
+    "labels": [
+      "Understanding Forces & Force Meters (Newtons)",
+      "Force Meter",
+      "Push or Pull",
+      "Unit: Newton (N)"
+    ],
+    "good_for": [
+      "name the unit used to measure force",
+      "identify the instrument that measures force",
+      "state what forces can change"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch8-L1.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch8",
+    "lesson": "Gravity, Weight vs Mass & Normal Force",
+    "caption": "Comparison of Mass (kg, stays same everywhere) vs Weight (N, pull of gravity).",
+    "tags": [
+      "gravity",
+      "weight",
+      "mass",
+      "kilogram",
+      "newton",
+      "normal force",
+      "moon",
+      "earth"
+    ],
+    "labels": [
+      "Gravity, Weight vs Mass & Normal Force",
+      "Mass (kg)",
+      "Stays Same",
+      "Weight (N)",
+      "Gravity Pull"
+    ],
+    "good_for": [
+      "distinguish mass from weight",
+      "explain why weight changes on the Moon",
+      "state the units for mass and weight"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch8-L2.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch8",
+    "lesson": "Friction: Useful Effects & Lubrication",
+    "caption": "Friction opposes motion between surfaces; lubrication reduces friction.",
+    "tags": [
+      "friction",
+      "lubrication",
+      "oil",
+      "opposes motion",
+      "grip",
+      "heat",
+      "wear",
+      "surfaces"
+    ],
+    "labels": [
+      "Friction: Useful Effects & Lubrication",
+      "Motion",
+      "Friction (Opposes)",
+      "Oil Reduces Friction"
+    ],
+    "good_for": [
+      "state the direction friction acts",
+      "explain why oil is put on bike chains",
+      "give a useful example of friction"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch8-L3.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch8",
+    "lesson": "Air Resistance, Water Resistance & Upthrust",
+    "caption": "Forces in fluids: air resistance, water resistance (drag), and upward upthrust.",
+    "tags": [
+      "air resistance",
+      "water resistance",
+      "upthrust",
+      "drag",
+      "floating",
+      "streamlined",
+      "parachute",
+      "fluid"
+    ],
+    "labels": [
+      "Air Resistance, Water Resistance & Upthrust",
+      "Air Resistance",
+      "Water Resistance",
+      "Upthrust (Floats)"
+    ],
+    "good_for": [
+      "define upthrust in water",
+      "explain how streamlining reduces drag",
+      "identify the force that slows a parachute"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch8-L4.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch8",
+    "lesson": "Balanced vs Unbalanced Forces",
+    "caption": "Balanced equal forces give steady speed/rest; unbalanced forces change speed or direction.",
+    "tags": [
+      "balanced forces",
+      "unbalanced forces",
+      "resultant force",
+      "steady speed",
+      "accelerate",
+      "motion",
+      "newtons",
+      "direction"
+    ],
+    "labels": [
+      "Balanced vs Unbalanced Forces",
+      "Balanced (50N vs 50N)",
+      "Steady Speed / Rest",
+      "Unbalanced (80N vs 30N)",
+      "Speeds Up"
+    ],
+    "good_for": [
+      "predict motion when forces are balanced",
+      "calculate resultant force",
+      "explain what unbalanced forces cause"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch9-L0.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch9",
+    "lesson": "Circuit Components, Current & Symbols",
+    "caption": "Standard circuit symbols for cell, bulb, switch, and buzzer.",
+    "tags": [
+      "circuit symbols",
+      "cell",
+      "bulb",
+      "switch",
+      "buzzer",
+      "current",
+      "components",
+      "electricity"
+    ],
+    "labels": [
+      "Circuit Components, Current & Symbols",
+      "Cell",
+      "Bulb",
+      "Switch",
+      "Buzzer"
+    ],
+    "good_for": [
+      "identify standard circuit symbols",
+      "name the component that supplies energy",
+      "state what a switch does"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch9-L1.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch9",
+    "lesson": "Closed vs Open Circuits",
+    "caption": "Closed circuit allows current to flow; open circuit has a gap so current stops.",
+    "tags": [
+      "closed circuit",
+      "open circuit",
+      "complete loop",
+      "gap",
+      "current",
+      "bulb",
+      "switch",
+      "flow"
+    ],
+    "labels": [
+      "Closed vs Open Circuits",
+      "Closed Circuit (On)",
+      "Current Flows",
+      "Open Circuit (Gap)",
+      "No Current"
+    ],
+    "good_for": [
+      "explain why a bulb fails to light in an open circuit",
+      "define a closed circuit",
+      "identify where a gap stops flow"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch9-L2.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch9",
+    "lesson": "Conductors, Insulators & Electrical Safety",
+    "caption": "Conductors like copper let current pass; insulators like plastic block current for safety.",
+    "tags": [
+      "conductors",
+      "insulators",
+      "copper",
+      "plastic",
+      "safety",
+      "electricity",
+      "metals",
+      "rubber"
+    ],
+    "labels": [
+      "Conductors, Insulators & Electrical Safety",
+      "Conductors (Metals)",
+      "Let Current Flow",
+      "Insulators (Plastic)",
+      "Block Current"
+    ],
+    "good_for": [
+      "give examples of electrical conductors",
+      "explain why wires have plastic coating",
+      "distinguish conductors from insulators"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch9-L3.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch9",
+    "lesson": "Series vs Parallel Circuits",
+    "caption": "Series circuit has one single loop; parallel circuit has separate branches.",
+    "tags": [
+      "series circuit",
+      "parallel circuit",
+      "branches",
+      "single loop",
+      "bulbs",
+      "brightness",
+      "break",
+      "current"
+    ],
+    "labels": [
+      "Series vs Parallel Circuits",
+      "Series (One Loop)",
+      "All Go Out",
+      "Parallel (Branches)",
+      "Others Stay Lit"
+    ],
+    "good_for": [
+      "compare series and parallel circuits",
+      "predict what happens if one bulb breaks in parallel",
+      "explain why series bulbs dim"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch9-L4.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch9",
+    "lesson": "Factors Affecting Bulb Brightness",
+    "caption": "More cells or shorter/thicker wires make bulbs brighter; longer/thinner wires make them dimmer.",
+    "tags": [
+      "bulb brightness",
+      "cells",
+      "wire length",
+      "wire thickness",
+      "resistance",
+      "brighter",
+      "dimmer",
+      "circuit"
+    ],
+    "labels": [
+      "Factors Affecting Bulb Brightness",
+      "More Cells = Brighter",
+      "Shorter Wire = Brighter",
+      "Longer Wire = Dimmer"
+    ],
+    "good_for": [
+      "name two ways to make a bulb brighter",
+      "explain how wire length affects brightness",
+      "predict effect of adding cells"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch10-L0.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch10",
+    "lesson": "Light Sources & Straight-Line Propagation",
+    "caption": "Light travels in straight lines from a source, reflects off objects, and enters our eyes.",
+    "tags": [
+      "light sources",
+      "straight lines",
+      "reflection",
+      "seeing",
+      "eyes",
+      "non-luminous",
+      "ray",
+      "beam"
+    ],
+    "labels": [
+      "Light Sources & Straight-Line Propagation",
+      "Light Source",
+      "Straight Lines",
+      "Reflects to Eye"
+    ],
+    "good_for": [
+      "explain how we see non-luminous objects",
+      "state how light travels",
+      "give examples of light sources"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch10-L1.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch10",
+    "lesson": "Transparent, Translucent, Opaque & Shadows",
+    "caption": "Comparison of transparent, translucent, and opaque materials and shadow formation.",
+    "tags": [
+      "transparent",
+      "translucent",
+      "opaque",
+      "shadows",
+      "light",
+      "clear glass",
+      "frosted glass",
+      "wood"
+    ],
+    "labels": [
+      "Transparent, Translucent, Opaque & Shadows",
+      "Transparent (All Light)",
+      "Translucent (Some Light)",
+      "Opaque (Shadow)"
+    ],
+    "good_for": [
+      "distinguish transparent, translucent, and opaque",
+      "explain how a shadow forms",
+      "classify frosted glass"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch10-L2.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch10",
+    "lesson": "Law of Reflection & Plane Mirrors",
+    "caption": "Light hitting a flat mirror at angle of incidence i reflects at equal angle r.",
+    "tags": [
+      "law of reflection",
+      "plane mirror",
+      "angle of incidence",
+      "angle of reflection",
+      "normal",
+      "mirror",
+      "ray"
+    ],
+    "labels": [
+      "Law of Reflection & Plane Mirrors",
+      "Incident Ray",
+      "Normal",
+      "Reflected Ray",
+      "i = r"
+    ],
+    "good_for": [
+      "state the law of reflection",
+      "find the angle of reflection given incidence",
+      "define the normal line"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch10-L3.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch10",
+    "lesson": "Light Refraction & Optical Illusions",
+    "caption": "Light bending as it changes speed passing from air into water.",
+    "tags": [
+      "refraction",
+      "bending light",
+      "speed",
+      "air",
+      "water",
+      "optical illusion",
+      "straw",
+      "medium"
+    ],
+    "labels": [
+      "Light Refraction & Optical Illusions",
+      "Air (Faster)",
+      "Water (Slower)",
+      "Light Bends (Refraction)"
+    ],
+    "good_for": [
+      "define refraction",
+      "explain why a straw looks bent in water",
+      "state why light bends between air and water"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch10-L4.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch10",
+    "lesson": "Lenses & Optical Instruments (Periscopes)",
+    "caption": "Convex lens converging light, concave lens diverging light, and 45-degree periscope mirrors.",
+    "tags": [
+      "convex lens",
+      "concave lens",
+      "periscope",
+      "converge",
+      "diverge",
+      "focal point",
+      "45 degrees",
+      "optics"
+    ],
+    "labels": [
+      "Lenses & Optical Instruments (Periscopes)",
+      "Convex (Converges)",
+      "Concave (Diverges)",
+      "Periscope (45° Mirrors)"
+    ],
+    "good_for": [
+      "compare convex and concave lenses",
+      "explain how a periscope works",
+      "state the angle of periscope mirrors"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch11-L0.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch11",
+    "lesson": "The Sun, Rocky Inner Planets & Gas Giants",
+    "caption": "Solar system order: Sun, four rocky inner planets, and four outer gas/ice giants.",
+    "tags": [
+      "solar system",
+      "sun",
+      "inner planets",
+      "rocky planets",
+      "gas giants",
+      "mercury",
+      "jupiter",
+      "orbit"
+    ],
+    "labels": [
+      "The Sun, Rocky Inner Planets & Gas Giants",
+      "Sun",
+      "Rocky Inner (4)",
+      "Gas Giants (4)"
+    ],
+    "good_for": [
+      "name the four rocky inner planets",
+      "name the four outer giant planets",
+      "order planets from the Sun"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch11-L1.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch11",
+    "lesson": "Earth's Rotation: Day & Night",
+    "caption": "Earth spinning on its axis once every 24 hours creates day on the lit side and night on the dark side.",
+    "tags": [
+      "rotation",
+      "axis",
+      "day and night",
+      "24 hours",
+      "sunlight",
+      "earth",
+      "spin",
+      "shadow"
+    ],
+    "labels": [
+      "Earth's Rotation: Day & Night",
+      "Sun",
+      "Day (Lit Side)",
+      "Night (Dark Side)",
+      "24 Hours Spin"
+    ],
+    "good_for": [
+      "explain what causes day and night",
+      "state how long one Earth rotation takes",
+      "identify which side has night"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch11-L2.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch11",
+    "lesson": "Earth's Orbit & Causes of Seasons",
+    "caption": "Earth's tilted axis combined with its 365-day orbit around the Sun causes seasons.",
+    "tags": [
+      "seasons",
+      "orbit",
+      "tilted axis",
+      "summer",
+      "winter",
+      "365 days",
+      "revolution",
+      "hemisphere"
+    ],
+    "labels": [
+      "Earth's Orbit & Causes of Seasons",
+      "Sun",
+      "Tilted Axis",
+      "365-Day Orbit",
+      "Causes Seasons"
+    ],
+    "good_for": [
+      "name the two causes of seasons on Earth",
+      "state how long Earth takes to orbit the Sun",
+      "explain why hemispheres have opposite seasons"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch11-L3.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch11",
+    "lesson": "The Moon's Orbit & Eight Moon Phases",
+    "caption": "The Moon orbits Earth in ~28–29.5 days, cycling from New Moon to Full Moon.",
+    "tags": [
+      "moon phases",
+      "lunar month",
+      "new moon",
+      "full moon",
+      "orbit",
+      "crescent",
+      "quarter",
+      "28 days"
+    ],
+    "labels": [
+      "The Moon's Orbit & Eight Moon Phases",
+      "New Moon",
+      "First Quarter",
+      "Full Moon",
+      "28-Day Orbit"
+    ],
+    "good_for": [
+      "state how long one lunar cycle takes",
+      "name the main phases of the Moon",
+      "explain why the Moon appears to change shape"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch11-L4.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch11",
+    "lesson": "Asteroids, Comets, Meteors & Constellations",
+    "caption": "Comparison of rocky asteroids, icy comets with tails, and burning meteors.",
+    "tags": [
+      "asteroids",
+      "comets",
+      "meteors",
+      "constellations",
+      "ice",
+      "rock",
+      "tail",
+      "space"
+    ],
+    "labels": [
+      "Asteroids, Comets, Meteors & Constellations",
+      "Asteroids (Rocky)",
+      "Comets (Icy + Tail)",
+      "Meteors (Burn in Air)"
+    ],
+    "good_for": [
+      "distinguish comets from asteroids",
+      "explain what forms a comet's glowing tail",
+      "define a meteor"
+    ],
+    "check": "none"
+  }
+]

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" style="background:#FFFFFF;font-family:'Segoe UI',Arial,sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16A34A"/>
+    </marker>
+  </defs>
+  <rect width="800" height="520" fill="#FFFFFF"/>
+  <text x="400" y="44" text-anchor="middle" font-size="24" font-weight="800" fill="#0F172A">Food Chains, Trophic Levels &amp; Energy Transfer</text>
+  <line x1="80" y1="62" x2="720" y2="62" stroke="#E2E8F0" stroke-width="2"/>
+  <circle cx="100" cy="260" r="45" fill="#FDE047" stroke="#EAB308" stroke-width="4"/><text x="100" y="266" text-anchor="middle" font-size="18" font-weight="800" fill="#713F12">Sun</text><line x1="150" y1="260" x2="190" y2="260" stroke="#334155" stroke-width="4" marker-end="url(#arr)"/><rect x="200" y="205" width="150" height="110" rx="16" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/><text x="275.0" y="256.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">Grass</text><text x="275.0" y="278.0" text-anchor="middle" font-size="14" font-weight="600" fill="#475569">Producer</text><line x1="355" y1="260" x2="395" y2="260" stroke="#334155" stroke-width="4" marker-end="url(#arr)"/><rect x="405" y="205" width="150" height="110" rx="16" fill="#DBEAFE" stroke="#2563EB" stroke-width="3"/><text x="480.0" y="256.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">Rabbit</text><text x="480.0" y="278.0" text-anchor="middle" font-size="14" font-weight="600" fill="#475569">Herbivore</text><line x1="560" y1="260" x2="600" y2="260" stroke="#334155" stroke-width="4" marker-end="url(#arr)"/><rect x="610" y="205" width="140" height="110" rx="16" fill="#FEE2E2" stroke="#DC2626" stroke-width="3"/><text x="680.0" y="256.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">Fox</text><text x="680.0" y="278.0" text-anchor="middle" font-size="14" font-weight="600" fill="#475569">Predator</text><text x="400" y="385" text-anchor="middle" font-size="17" font-weight="700" fill="#475569">Arrows = Direction of Energy Transfer</text>
+</svg>
