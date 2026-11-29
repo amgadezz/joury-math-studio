@@ -198,38 +198,6 @@
     "check": "none"
   },
   {
-    "file": "img/sci6-ch2-L0.webp",
-    "grade": 6,
-    "subject": "science",
-    "chapter": "sci6-ch2",
-    "lesson": "Respiratory Organs & Gas Exchange in Alveoli",
-    "caption": "Respiratory tract leading to lungs and zoomed-in alveoli showing oxygen and carbon dioxide exchange.",
-    "tags": [
-      "respiratory system",
-      "trachea",
-      "lungs",
-      "alveoli",
-      "gas exchange",
-      "oxygen",
-      "carbon dioxide",
-      "breathing"
-    ],
-    "labels": [
-      "Respiratory Organs & Gas Exchange in Alveoli",
-      "Trachea",
-      "Lungs",
-      "Alveoli",
-      "Oxygen In",
-      "Carbon Dioxide Out"
-    ],
-    "good_for": [
-      "name the air sacs where gas exchange occurs",
-      "identify the windpipe leading to the lungs",
-      "state which gas enters the blood"
-    ],
-    "check": "Alveoli pointer line points to capillary; Oxygen In arrow direction unclear — regenerate"
-  },
-  {
     "file": "img/sci6-ch2-L1.webp",
     "grade": 6,
     "subject": "science",
@@ -261,106 +229,6 @@
       "explain how air enters the lungs"
     ],
     "check": "none"
-  },
-  {
-    "file": "img/sci6-ch2-L2.webp",
-    "grade": 6,
-    "subject": "science",
-    "chapter": "sci6-ch2",
-    "lesson": "Gas Exchange vs Cellular Respiration",
-    "caption": "Comparison of gas exchange in lungs with cellular respiration making energy inside cells.",
-    "tags": [
-      "gas exchange",
-      "cellular respiration",
-      "lungs",
-      "cells",
-      "glucose",
-      "oxygen",
-      "carbon dioxide",
-      "energy"
-    ],
-    "labels": [
-      "Gas Exchange vs Cellular Respiration",
-      "Gas Exchange",
-      "In Lungs",
-      "O2 in",
-      "CO2 out",
-      "Cellular Respiration",
-      "In Cells",
-      "Glucose",
-      "O2",
-      "Makes Energy"
-    ],
-    "good_for": [
-      "distinguish gas exchange from cellular respiration",
-      "name the reactants needed for cellular respiration",
-      "state where cellular respiration happens"
-    ],
-    "check": "Duplicate O2 circle at bottom-left of cell"
-  },
-  {
-    "file": "img/sci6-ch2-L3.webp",
-    "grade": 6,
-    "subject": "science",
-    "chapter": "sci6-ch2",
-    "lesson": "Skeletal System & Antagonistic Muscles",
-    "caption": "Bent arm diagram showing contracted biceps, relaxed triceps, elbow joint, and bones.",
-    "tags": [
-      "skeletal system",
-      "antagonistic muscles",
-      "biceps",
-      "triceps",
-      "elbow joint",
-      "bones",
-      "contract",
-      "relax"
-    ],
-    "labels": [
-      "Skeletal System & Antagonistic Muscles",
-      "Biceps Contracts",
-      "Triceps Relaxes",
-      "Elbow Joint",
-      "Bones"
-    ],
-    "good_for": [
-      "identify which muscle contracts to bend the arm",
-      "explain why muscles work in antagonistic pairs",
-      "name the joint at the elbow"
-    ],
-    "check": "One green motion arrow points downward toward elbow crease"
-  },
-  {
-    "file": "img/sci6-ch3-L0.webp",
-    "grade": 6,
-    "subject": "science",
-    "chapter": "sci6-ch3",
-    "lesson": "Alimentary Canal: Mouth to Rectum",
-    "caption": "Human digestive tract in order from mouth through oesophagus, stomach, intestines, to rectum.",
-    "tags": [
-      "alimentary canal",
-      "digestive system",
-      "mouth",
-      "oesophagus",
-      "stomach",
-      "small intestine",
-      "large intestine",
-      "rectum"
-    ],
-    "labels": [
-      "Alimentary Canal: Mouth to Rectum",
-      "Mouth",
-      "Oesophagus",
-      "Stomach",
-      "Small Intestine",
-      "Large Intestine",
-      "Rectum"
-    ],
-    "good_for": [
-      "order the organs of the alimentary canal",
-      "name the tube between mouth and stomach",
-      "identify where water is absorbed"
-    ],
-    "check": "Duplicate unpointed Large Intestine label at bottom-left"
   },
   {
     "file": "img/sci6-ch5-L0.svg",
@@ -1429,5 +1297,956 @@
       "define a meteor"
     ],
     "check": "none"
+  },
+  {
+    "file": "img/sci6-ch2-L0.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "Respiratory Organs & Gas Exchange in Alveoli",
+    "caption": "Respiratory tract leading to lungs and zoomed-in alveoli showing oxygen and carbon dioxide exchange.",
+    "tags": [
+      "respiratory system",
+      "trachea",
+      "lungs",
+      "alveoli",
+      "gas exchange",
+      "oxygen",
+      "carbon dioxide",
+      "breathing"
+    ],
+    "labels": [
+      "Respiratory Organs & Gas Exchange in Alveoli",
+      "Trachea",
+      "Lungs",
+      "Alveoli",
+      "Oxygen In",
+      "Carbon Dioxide Out"
+    ],
+    "good_for": [
+      "name the air sacs where gas exchange occurs",
+      "identify the windpipe leading to the lungs",
+      "state which gas enters the blood"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch2-L2.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "Gas Exchange vs Cellular Respiration",
+    "caption": "Comparison of gas exchange in lungs with cellular respiration making energy inside cells.",
+    "tags": [
+      "gas exchange",
+      "cellular respiration",
+      "lungs",
+      "cells",
+      "glucose",
+      "oxygen",
+      "carbon dioxide",
+      "energy"
+    ],
+    "labels": [
+      "Gas Exchange vs Cellular Respiration",
+      "Gas Exchange",
+      "In Lungs",
+      "Cellular Respiration",
+      "Makes Energy"
+    ],
+    "good_for": [
+      "distinguish gas exchange from cellular respiration",
+      "name the reactants needed for cellular respiration",
+      "state where cellular respiration happens"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch2-L3.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "Skeletal System & Antagonistic Muscles",
+    "caption": "Bent arm diagram showing contracted biceps, relaxed triceps, elbow joint, and bones.",
+    "tags": [
+      "skeletal system",
+      "antagonistic muscles",
+      "biceps",
+      "triceps",
+      "elbow joint",
+      "bones",
+      "contract",
+      "relax"
+    ],
+    "labels": [
+      "Skeletal System & Antagonistic Muscles",
+      "Biceps Contracts",
+      "Triceps Relaxes",
+      "Elbow Joint",
+      "Bones"
+    ],
+    "good_for": [
+      "identify which muscle contracts to bend the arm",
+      "explain why muscles work in antagonistic pairs",
+      "name the joint at the elbow"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch3-L0.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch3",
+    "lesson": "Alimentary Canal: Mouth to Rectum",
+    "caption": "Human digestive tract in order from mouth through oesophagus, stomach, intestines, to rectum.",
+    "tags": [
+      "alimentary canal",
+      "digestive system",
+      "mouth",
+      "oesophagus",
+      "stomach",
+      "small intestine",
+      "large intestine",
+      "rectum"
+    ],
+    "labels": [
+      "Alimentary Canal: Mouth to Rectum",
+      "Mouth",
+      "Oesophagus",
+      "Stomach",
+      "Small Intestine",
+      "Large Intestine",
+      "Rectum"
+    ],
+    "good_for": [
+      "order the organs of the alimentary canal",
+      "name the tube between mouth and stomach",
+      "identify where water is absorbed"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch3-L2.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch3",
+    "lesson": "Accessory Organs: Liver, Pancreas & Gallbladder",
+    "caption": "Liver making bile, gallbladder storing bile, and pancreas sending enzymes to small intestine.",
+    "tags": [
+      "liver",
+      "gallbladder",
+      "pancreas",
+      "bile",
+      "enzymes",
+      "small intestine",
+      "accessory organs",
+      "digestion"
+    ],
+    "labels": [
+      "Accessory Organs: Liver, Pancreas & Gallbladder",
+      "Liver (Makes Bile)",
+      "Gallbladder (Stores Bile)",
+      "Pancreas (Enzymes)",
+      "Small Intestine"
+    ],
+    "good_for": [
+      "name the organ that makes bile",
+      "state where bile is stored",
+      "identify what the pancreas produces"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch4-L0.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "Human Life Cycle & Changes During Puberty",
+    "caption": "Human life cycle stages and puberty as the transition to reproductive maturity.",
+    "tags": [
+      "life cycle",
+      "puberty",
+      "growth",
+      "hormones",
+      "adolescence",
+      "adult",
+      "child",
+      "development"
+    ],
+    "labels": [
+      "Human Life Cycle & Changes During Puberty",
+      "Childhood",
+      "Puberty (Hormones)",
+      "Adulthood"
+    ],
+    "good_for": [
+      "define puberty",
+      "identify what triggers changes during puberty",
+      "order stages of the human life cycle"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch4-L1.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "Male Reproductive System",
+    "caption": "Key parts of the male reproductive system: testes making sperm and sperm duct.",
+    "tags": [
+      "male reproductive system",
+      "testes",
+      "sperm",
+      "sperm duct",
+      "testosterone",
+      "gamete",
+      "reproduction"
+    ],
+    "labels": [
+      "Male Reproductive System",
+      "Testes (Make Sperm)",
+      "Sperm Duct (Carries Sperm)"
+    ],
+    "good_for": [
+      "name the organ that produces sperm",
+      "state the role of the sperm duct",
+      "identify the male gamete"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch4-L2.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "Female Reproductive System",
+    "caption": "Key parts of the female reproductive system: ovary, oviduct, and uterus.",
+    "tags": [
+      "female reproductive system",
+      "ovary",
+      "oviduct",
+      "uterus",
+      "egg",
+      "ovum",
+      "womb",
+      "reproduction"
+    ],
+    "labels": [
+      "Female Reproductive System",
+      "Ovary (Makes Eggs)",
+      "Oviduct (Fertilisation)",
+      "Uterus (Baby Grows)"
+    ],
+    "good_for": [
+      "name where eggs are produced",
+      "identify where fertilisation occurs",
+      "state where the baby develops"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch4-L3.svg",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "Fertilisation, Pregnancy & Menstrual Cycle",
+    "caption": "Sperm and egg joining at fertilisation to form a zygote that grows in the uterus.",
+    "tags": [
+      "fertilisation",
+      "pregnancy",
+      "menstrual cycle",
+      "sperm",
+      "egg",
+      "zygote",
+      "foetus",
+      "uterus"
+    ],
+    "labels": [
+      "Fertilisation, Pregnancy & Menstrual Cycle",
+      "Sperm + Egg",
+      "Fertilisation",
+      "Zygote -> Foetus"
+    ],
+    "good_for": [
+      "define fertilisation",
+      "explain what happens if an egg is not fertilised",
+      "name the cell formed at fertilisation"
+    ],
+    "check": "none"
+  },
+  {
+    "file": "img/sci6-ch1-L1-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "",
+    "caption": "Heart with arrows showing blood to and from the lungs and body",
+    "tags": [
+      "heart",
+      "blood flow",
+      "lungs",
+      "oxygen",
+      "pump",
+      "atrium",
+      "ventricle",
+      "chambers"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Circulatory sy_p1_1"
+  },
+  {
+    "file": "img/sci6-ch1-L1-x2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "",
+    "caption": "Heart cut open showing the four chambers and the aorta",
+    "tags": [
+      "right atrium",
+      "left atrium",
+      "right ventricle",
+      "left ventricle",
+      "aorta",
+      "chambers",
+      "valve",
+      "septum"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Circul_5"
+  },
+  {
+    "file": "img/sci6-ch1-L2-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "",
+    "caption": "An artery, a vein and a capillary compared",
+    "tags": [
+      "artery",
+      "arteries",
+      "vein",
+      "veins",
+      "capillary",
+      "capillaries",
+      "thick wall",
+      "thin wall",
+      "valves",
+      "blood vessel"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Circulatory sy_p2_3"
+  },
+  {
+    "file": "img/sci6-ch1-L2-x2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "",
+    "caption": "Blood vessels carrying blood around the body",
+    "tags": [
+      "blood vessel",
+      "blood vessels",
+      "artery",
+      "vein",
+      "capillaries",
+      "network"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Circul_3"
+  },
+  {
+    "file": "img/sci6-ch1-L2-x3.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "",
+    "caption": "Blood flows from the heart through arteries, capillaries and back by veins",
+    "tags": [
+      "artery",
+      "vein",
+      "capillaries",
+      "to heart",
+      "from heart",
+      "blood vessel"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Circul_9"
+  },
+  {
+    "file": "img/sci6-ch1-L3-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "",
+    "caption": "The parts of blood: red cells, white cells and platelets",
+    "tags": [
+      "blood cells",
+      "red blood cells",
+      "white blood cells",
+      "platelets",
+      "plasma",
+      "blood composition",
+      "clot"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Circul_1"
+  },
+  {
+    "file": "img/sci6-ch1-L3-x2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "",
+    "caption": "Red blood cells: round, flat cells that carry oxygen",
+    "tags": [
+      "red blood cells",
+      "red blood cell",
+      "oxygen",
+      "haemoglobin",
+      "hemoglobin",
+      "disc"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Circulatory sy_p3_4"
+  },
+  {
+    "file": "img/sci6-ch1-L3-x3.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "",
+    "caption": "Different kinds of white blood cells",
+    "tags": [
+      "white blood cells",
+      "white blood cell",
+      "infection",
+      "fight",
+      "germs",
+      "defend",
+      "immune"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Circulatory sy_p3_5"
+  },
+  {
+    "file": "img/sci6-ch1-L3-x4.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "",
+    "caption": "A red blood cell next to a white blood cell under a microscope",
+    "tags": [
+      "red blood cell",
+      "white blood cell",
+      "microscope"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Circulatory sy_p3_6"
+  },
+  {
+    "file": "img/sci6-ch1-L0-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch1",
+    "lesson": "",
+    "caption": "Levels of organisation: organism, organ system, organ, tissue, cell",
+    "tags": [
+      "organism",
+      "tissue",
+      "organisation",
+      "levels"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Circul_12"
+  },
+  {
+    "file": "img/sci6-ch2-L0-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "",
+    "caption": "The respiratory system with its labelled parts",
+    "tags": [
+      "nasal cavity",
+      "trachea",
+      "windpipe",
+      "lungs",
+      "bronchi",
+      "bronchioles",
+      "alveoli",
+      "diaphragm",
+      "respiratory"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Respir_1"
+  },
+  {
+    "file": "img/sci6-ch2-L0-x2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "",
+    "caption": "Nose, throat, trachea and lungs labelled",
+    "tags": [
+      "nasal cavity",
+      "nostrils",
+      "larynx",
+      "trachea",
+      "lungs",
+      "pharynx",
+      "bronchus"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Circul_14"
+  },
+  {
+    "file": "img/sci6-ch2-L1-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "",
+    "caption": "What happens to ribs and diaphragm when breathing in and out",
+    "tags": [
+      "breathing in",
+      "breathing out",
+      "inhale",
+      "exhale",
+      "inhalation",
+      "exhalation",
+      "diaphragm",
+      "ribs",
+      "rib cage",
+      "chest"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Study Notes on_p1_2"
+  },
+  {
+    "file": "img/sci6-ch2-L1-x2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "",
+    "caption": "Breathing in (inspiration) and breathing out (exhalation)",
+    "tags": [
+      "inspiration",
+      "inhalation",
+      "exhalation",
+      "expiration",
+      "breathing in",
+      "breathing out",
+      "diaphragm",
+      "lungs"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Respir_3"
+  },
+  {
+    "file": "img/sci6-ch2-L2-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "",
+    "caption": "Exercise makes us breathe faster",
+    "tags": [
+      "exercise",
+      "breathing rate",
+      "faster",
+      "energy",
+      "running",
+      "respiration"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Respir_4"
+  },
+  {
+    "file": "img/sci6-ch2-L3-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "",
+    "caption": "The human skeleton with main bones and joints",
+    "tags": [
+      "skeleton",
+      "skull",
+      "ribs",
+      "sternum",
+      "femur",
+      "humerus",
+      "pelvis",
+      "vertebra",
+      "backbone",
+      "joint",
+      "bones"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Respir_8"
+  },
+  {
+    "file": "img/sci6-ch2-L3-x2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "",
+    "caption": "Inside a joint: cartilage, synovial fluid and ligament",
+    "tags": [
+      "joint",
+      "cartilage",
+      "synovial",
+      "ligament",
+      "bone",
+      "knee"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Respir_7"
+  },
+  {
+    "file": "img/sci6-ch2-L3-x3.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "",
+    "caption": "Biceps and triceps work in pairs to bend and straighten the arm",
+    "tags": [
+      "biceps",
+      "triceps",
+      "antagonistic",
+      "muscles",
+      "contract",
+      "relax",
+      "arm",
+      "tendon",
+      "pair"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Respir_9"
+  },
+  {
+    "file": "img/sci6-ch2-L3-x4.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch2",
+    "lesson": "",
+    "caption": "The muscular system of the human body",
+    "tags": [
+      "muscles",
+      "muscular system",
+      "muscle",
+      "movement"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Circul_13"
+  },
+  {
+    "file": "img/sci6-ch3-L0-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch3",
+    "lesson": "",
+    "caption": "The digestive system from mouth to anus",
+    "tags": [
+      "mouth",
+      "oesophagus",
+      "esophagus",
+      "stomach",
+      "liver",
+      "small intestine",
+      "large intestine",
+      "rectum",
+      "anus",
+      "pancreas",
+      "digestive",
+      "alimentary canal",
+      "appendix"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Circul_11"
+  },
+  {
+    "file": "img/sci6-ch3-L0-x2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch3",
+    "lesson": "",
+    "caption": "The path food takes through the body",
+    "tags": [
+      "digestive system",
+      "oesophagus",
+      "stomach",
+      "intestine",
+      "alimentary canal"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Study Notes on_p1_3"
+  },
+  {
+    "file": "img/sci6-ch4-L0-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "Human life cycle: baby, toddler, child, teenager, adult",
+    "tags": [
+      "life cycle",
+      "baby",
+      "toddler",
+      "child",
+      "teenager",
+      "adolescent",
+      "adult",
+      "stages"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_27"
+  },
+  {
+    "file": "img/sci6-ch4-L0-x2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "A growth spurt happens during puberty",
+    "tags": [
+      "growth spurt",
+      "grow taller",
+      "height",
+      "taller"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_16"
+  },
+  {
+    "file": "img/sci6-ch4-L0-x3.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "Acne (spots) can appear during puberty",
+    "tags": [
+      "acne",
+      "spots",
+      "pimples",
+      "oily skin"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_17"
+  },
+  {
+    "file": "img/sci6-ch4-L0-x4.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "Boys start to grow facial hair",
+    "tags": [
+      "facial hair",
+      "beard",
+      "shaving"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_18"
+  },
+  {
+    "file": "img/sci6-ch4-L0-x5.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "A boy's voice becomes deeper",
+    "tags": [
+      "voice",
+      "deeper",
+      "voice breaks",
+      "larynx grows"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_19"
+  },
+  {
+    "file": "img/sci6-ch4-L0-x6.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "Girls' breasts start to develop",
+    "tags": [
+      "breasts",
+      "breast",
+      "breast buds"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_26"
+  },
+  {
+    "file": "img/sci6-ch4-L0-x7.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "Hair grows under the arms and in the pubic area",
+    "tags": [
+      "armpit",
+      "underarm",
+      "pubic hair",
+      "body hair"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_28"
+  },
+  {
+    "file": "img/sci6-ch4-L1-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "Male and female reproductive systems",
+    "tags": [
+      "reproductive system",
+      "reproductive organs"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_14"
+  },
+  {
+    "file": "img/sci6-ch4-L1-x2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "Male reproductive system",
+    "tags": [
+      "testes",
+      "testis",
+      "sperm duct",
+      "penis",
+      "scrotum",
+      "male reproductive",
+      "urethra"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_23"
+  },
+  {
+    "file": "img/sci6-ch4-L2-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "Female reproductive system",
+    "tags": [
+      "ovary",
+      "ovaries",
+      "uterus",
+      "womb",
+      "oviduct",
+      "fallopian",
+      "vagina",
+      "cervix",
+      "female reproductive"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_2"
+  },
+  {
+    "file": "img/sci6-ch4-L3-x1.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "Sperm cells swimming to an egg cell",
+    "tags": [
+      "fertilisation",
+      "fertilization",
+      "sperm",
+      "egg",
+      "ovum",
+      "zygote"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_20"
+  },
+  {
+    "file": "img/sci6-ch4-L3-x2.webp",
+    "grade": 6,
+    "subject": "science",
+    "chapter": "sci6-ch4",
+    "lesson": "",
+    "caption": "The menstrual cycle",
+    "tags": [
+      "menstruation",
+      "menstrual cycle",
+      "period",
+      "cycle",
+      "uterus lining",
+      "28 days"
+    ],
+    "labels": [],
+    "good_for": [],
+    "check": "none",
+    "source": "extracted:Term(1)-Human_22"
   }
 ]

@@ -1,257 +1,319 @@
 <!doctype html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#4F46E5">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<title>StudyPal</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="avatar.js?v=202611291400"></script>
-<script src="https://cdn.tailwindcss.com/3.4.16"></script>
-<script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611291400"></script>
-<script src="app-data.js?v=202611291400"></script>
-<script src="app-data-phase2.js?v=202611291400"></script>
-<script src="app-data-subjects.js?v=202611291400"></script>
-<script src="app-data-banks.js?v=202611291500"></script>
-<script src="app-data-images.js?v=202611291440"></script>
-<script src="db.js?v=202611291400"></script>
-<script src="messages.js?v=202611291400"></script>
-<style>
-  body { font-family: Inter, system-ui, sans-serif; background: #F8FAFC; -webkit-tap-highlight-color: transparent; min-height: 100vh; background-attachment: fixed !important; }
-  .btn { min-height: 52px; border-radius: 16px; font-weight: 700; transition: transform .08s; }
-  .btn:active { transform: scale(.97); }
-  .card { background: #fff; border-radius: 20px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
-  .pop { animation: pop .35s ease-out; }
-  @keyframes pop { 0% { transform: scale(.9); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
-  .shake { animation: shake .4s; }
-  @keyframes shake { 25% { transform: translateX(-6px) } 75% { transform: translateX(6px) } }
-  .confetti { position: fixed; top: -40px; font-size: 28px; pointer-events: none; animation: fall 1.6s ease-in forwards; z-index: 50; }
-  @keyframes fall { to { transform: translateY(110vh) rotate(540deg); opacity: .6 } }
-</style>
-</head>
-<body class="text-slate-800">
-<div id="app" class="max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto px-4 md:px-6 pb-24 lg:pb-10 lg:pl-32"></div>
-<script>
-(() => {
-'use strict';
-const D = window.MathStudioData, CFG = window.STUDIO_CONFIG || {}, GOAL = CFG.DAILY_GOAL || 10;
-const KEY = 'joury_math_y6_t1_v1';
-const TERM1 = D.CHAPTERS.filter(c => c.term === 1).map(c => c.id);
-const DAY = 864e5;
-const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const today = () => new Date().toLocaleDateString('en-CA');
-
-// ---------- state ----------
-const fresh = () => ({ missionsDone: [], avatar: '🦄', xp: 0, total: 0, correct: 0, streak: 0, best: 0, dayStreak: 0, lastDay: null, daily: { date: today(), count: 0 }, stats: {}, mistakes: [], log: [], control: null, custom: [] });
-let S; try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch { S = fresh(); }
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
-// avatar + theme (older saves stored a plain emoji)
-S.av = Avatar.norm(S.av || (S.avatar ? { c: S.avatar, bg: '#FCE7F3', a: '' } : null)); S.theme = Avatar.THEMES[S.theme] ? S.theme : 'classic';
-Avatar.applyTheme(S.theme);
-let saveT = null;
-function saveLook() { persist(); clearTimeout(saveT); saveT = setTimeout(() => { if (DB.configured && DB.me()) DB.saveProfile({ avatar: S.av, theme: S.theme }); }, 800); }
-function adoptCloudLook() { const me = DB.me(); if (!me) return; if (me.avatar) S.av = Avatar.norm(me.avatar); if (me.theme && Avatar.THEMES[me.theme]) S.theme = me.theme; Avatar.applyTheme(S.theme); persist(); }
-if (S.daily.date !== today()) S.daily = { date: today(), count: 0 };
-const sessionId = Math.random().toString(36).slice(2, 10);
-
-let RW = null; // rewards: { milestones, wishes, earned }
-let view = { name: 'home' }, quiz = null, syncState = DB.configured ? 'sync' : 'local';
-
-const kidGrade = () => DB.me()?.grade || 6;
-const subjOn = id => !DB.configured || (DB.me()?.subjects || ['math']).includes(id);
-const subjReady = id => subjOn(id) && D.subjectReady(id, kidGrade(), S.custom);
-function curSubj() {
-  if (S.subject && subjReady(S.subject)) return S.subject;
-  const ready = ['math', 'science', 'arabic', 'social', 'english', 'german'].find(subjReady);
-  S.subject = ready || 'math';
-  return S.subject;
-}
-const curChapters = () => D.chaptersFor(curSubj(), kidGrade());
-const curTerm1 = () => { const chs = curChapters(), t1 = chs.filter(c => c.term === 1).map(c => c.id); return t1.length ? t1 : chs.map(c => c.id); };
-const unlocked = () => {
-  const chs = curChapters(), ids = new Set(chs.map(c => c.id));
-  const ctl = (S.control && Array.isArray(S.control.unlocked)) ? S.control.unlocked.filter(id => ids.has(id)) : [];
-  return ctl.length ? ctl : curTerm1();
-};
-const customFor = ch => (S.custom || []).filter(q => q.chapter === ch);
-const playable = ch => D.hasGenerator(ch) || customFor(ch).length > 0;
-const chStat = ch => S.stats[ch] || (S.stats[ch] = { a: 0, c: 0, lessons: {} });
-const pct = (c, a) => a ? Math.round(100 * c / a) : 0;
-const dueMistakes = () => S.mistakes.filter(m => m.due <= Date.now());
-const chapter = id => D.findChapter(id) || { id, num: '?', term: 1, icon: '📘', title: id, lessons: [] };
-const prog = ch => D.chapterProgress(ch, S.stats[ch]?.lessons, (S.custom || []).filter(q => q.chapter === ch).map(q => q.lesson)) || { lessons: [], available: 0, progress: 0, accuracy: null, attempts: 0, completeLessons: 0 };
-const mastered = ch => { const P = prog(ch); return P.progress >= 100 && P.accuracy >= 80; };
-
-function applySubjectChapters(rows) {
-  const byKey = {};
-  (rows || []).forEach(r => { const k = `${r.subject}:${r.grade}`; (byKey[k] = byKey[k] || []).push({ id: r.chapter_id, num: r.num, term: r.term, icon: r.icon, title: r.title, lessons: r.lessons }); });
-  Object.entries(byKey).forEach(([k, list]) => { const [s, g] = k.split(':'); D.registerCurriculum(s, +g, list, true); });
-}
-if (S.subjectChapters) applySubjectChapters(S.subjectChapters);
-
-// ---------- cloud ----------
-async function pullCloud() {
-  if (!DB.configured) return;
-  try {
-    await DB.whoami();   // picks up subjects / grade a parent just changed
-    const [ctl, qs, schs] = await Promise.all([DB.getControl(), DB.getCustomQuestions(), DB.getSubjectChapters()]);
-    if (schs && schs.length) { S.subjectChapters = schs; applySubjectChapters(schs); }
-    let didReset = false;
-    if (ctl) {
-      const rtag = (ctl.mission_id || '').match(/^(r\d+):/)?.[1] || null;
-      if (rtag && S.resetTag !== rtag) {
-        DB.clearQueue();
-        const av = S.av, locked = (Avatar.THEMES[S.theme]?.level || 0) > 1, theme = locked ? 'classic' : S.theme;
-        S = Object.assign(fresh(), { av, theme, resetTag: rtag, lastLv: 1, subjectChapters: S.subjectChapters });
-        if (locked) { Avatar.applyTheme(theme); saveLook(); }
-        RW = null; editWish = null; quiz = null;
-        if (!NAV_VIEWS.includes(view.name)) view = { name: 'home' };
-        didReset = true;
-      }
-      S.control = ctl;
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#4F46E5">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>StudyPal</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="avatar.js?v=202611291400"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script>tailwind.config = { theme: { extend: { colors: Avatar.tailwindColors() } } };</script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
+  <script src="config.js?v=202611291400"></script>
+  <script src="app-data.js?v=202611291400"></script>
+  <script src="app-data-phase2.js?v=202611291400"></script>
+  <script src="app-data-subjects.js?v=202611291600"></script>
+  <script src="app-data-banks.js?v=202611291500"></script>
+  <script src="app-data-images.js?v=202611291600"></script>
+  <script src="db.js?v=202611291400"></script>
+  <script src="messages.js?v=202611291400"></script>
+  <style>
+    body {
+      font-family: Inter, system-ui, sans-serif;
+      background: #F8FAFC;
+      -webkit-tap-highlight-color: transparent;
+      min-height: 100vh;
+      background-attachment: fixed !important;
     }
-    S.custom = (qs || []).map(q => ({ id: 'c' + q.id, subject: q.subject || D.findChapter(q.chapter)?.subject || 'math', grade: q.grade || D.findChapter(q.chapter)?.grade || 6, chapter: q.chapter, lesson: q.lesson || 0, difficulty: q.difficulty || 2, target_time_sec: D.defaultTargetSec(q), type: q.type, prompt: q.prompt, answer: q.answer, options: q.type === 'mcq' ? (q.options || []).filter(Boolean) : undefined, steps: (q.steps || []).filter(Boolean), visual: q.visual, custom: true }));
-    persist(); setSync((await DB.flush()).ok ? 'ok' : 'offline');
-    await loadRewards();
-    if (didReset) { if (chatReady) loadChat(); if (help.ready) loadHelp(); render(); }
-    else if (view.name === 'home') render();
-  } catch { setSync('offline'); }
-}
-let RWerr = false;
-async function loadRewards() { try { const r = await DB.getRewards(); if (r) { RW = r; RWerr = false; checkLevelUp(); } else RWerr = true; } catch { RWerr = true; } if (view.name === 'rewards' || view.name === 'home') render(); }
-const SPENT = ['claimed', 'approved', 'delivered'];
-function points() {
-  const earned = RW && RW.earned != null ? Math.max(RW.earned, 0) : S.xp;
-  const spent = RW ? RW.wishes.filter(w => SPENT.includes(w.status)).reduce((s, w) => s + (RW.milestones.find(m => m.id === w.milestone_id)?.points || 0), 0) : 0;
-  return { earned, spent, balance: earned - spent };
-}
-function setSync(s) { syncState = s; const el = $('#sync'); if (el) el.outerHTML = syncPill(); }
-function syncPill() {
-  const p = DB.pending();
-  const m = { ok: ['☁️ Synced', 'bg-emerald-50 text-emerald-700'], sync: ['⏳ Syncing', 'bg-slate-100 text-slate-500'], offline: [`📴 Saved on phone${p ? ' (' + p + ')' : ''}`, 'bg-amber-50 text-amber-700'], local: ['💾 Local mode', 'bg-slate-100 text-slate-500'] }[syncState];
-  return `<span id="sync" class="text-xs font-semibold px-2.5 py-1 rounded-full ${m[1]}">${m[0]}</span>`;
-}
 
-// ---------- recording ----------
-function record(q, userAns, ok, firstTry, mode) {
-  const ch = chStat(q.chapter), l = ch.lessons[q.lesson] || (ch.lessons[q.lesson] = { a: 0, c: 0 });
-  ch.a++; l.a++; if (firstTry) { ch.c++; l.c++; }
-  S.total++; if (ok) S.correct++;
-  S.streak = firstTry ? S.streak + 1 : 0; S.best = Math.max(S.best, S.streak);
-  const xp = ok ? 5 : 0; S.xp += xp; if (RW && RW.earned != null) RW.earned += xp;
-  { const d = dayState(); d.run = firstTry ? d.run + 1 : 0; d.best = Math.max(d.best, d.run); if (mode === 'mistakes' && firstTry) d.fixed++; }
-  const t = today();
-  if (S.daily.date !== t) S.daily = { date: t, count: 0 };
-  S.daily.count++;
-  if (S.lastDay !== t) { const y = new Date(Date.now() - DAY).toLocaleDateString('en-CA'); S.dayStreak = S.lastDay === y ? S.dayStreak + 1 : 1; S.lastDay = t; }
-  // mistakes queue (spaced review): now → +1 day → +3 days → cleared
-  const sig = q.prompt;
-  const ex = S.mistakes.find(m => m.q.prompt === sig);
-  if (mode === 'mistakes' && ex) {
-    if (firstTry) { ex.level++; if (ex.level >= 3) S.mistakes = S.mistakes.filter(m => m !== ex); else ex.due = Date.now() + (ex.level === 1 ? 1 : 3) * DAY; }
-    else { ex.level = 0; ex.due = Date.now() + DAY; }
-  } else if (!firstTry && !ex) S.mistakes.push({ q: strip(q), level: 0, due: Date.now(), added: Date.now() });
-  const elapsedMs = Date.now() - quiz.t0, targetMs = D.defaultTargetSec(q) * 1000;
-  quiz.lastTimeMs = elapsedMs; quiz.lastTargetMs = targetMs;
-  const row = { session_id: sessionId, subject: q.subject || chapter(q.chapter)?.subject || curSubj(), mode, chapter: q.chapter, lesson: q.lesson, question: q.prompt, user_answer: String(userAns), correct_answer: String(q.answer), is_correct: ok, first_try: firstTry, hint_used: !!quiz.hint, tries: quiz.tries, time_ms: elapsedMs, target_ms: targetMs, xp, created_at: new Date().toISOString() };
-  S.log.push(row); if (S.log.length > 3000) S.log = S.log.slice(-3000);
-  persist();
-  if (DB.configured) DB.logAttempt(row).then(r => setSync(r.ok ? 'ok' : 'offline'));
-  checkLevelUp();
-  return xp;
-}
-const strip = q => ({ id: q.id, subject: q.subject, grade: q.grade, chapter: q.chapter, lesson: q.lesson, difficulty: q.difficulty, target_time_sec: D.defaultTargetSec(q), type: q.type, prompt: q.prompt, answer: q.answer, options: q.options, accept: q.accept, steps: q.steps, visual: q.visual });
+    .btn {
+      min-height: 52px;
+      border-radius: 16px;
+      font-weight: 700;
+      transition: transform .08s;
+    }
 
-// ---------- quiz builders ----------
-function buildPractice(ch, lesson) {
-  const list = [], cq = customFor(ch).filter(q => lesson == null || q.lesson === lesson);
-  const hasGen = lesson == null ? D.hasGenerator(ch) : D.hasLesson(ch, lesson);
-  shuffle(cq).slice(0, hasGen ? 4 : 10).sort((a, b) => (a.difficulty || 2) - (b.difficulty || 2)).forEach(q => { if (!list.some(x => x.prompt === q.prompt)) list.push(q); });
-  const lessons = D.hasGenerator(ch) ? D.GEN[ch].map((f, i) => f ? i : -1).filter(i => i >= 0) : [], n = lessons.length;
-  for (let i = 0; list.length < 10 && n && (lesson == null || D.hasLesson(ch, lesson)); i++) { const q = D.generate(ch, lesson ?? lessons[i % n]); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); if (i > 400) break; }
-  if (list.length < 10) shuffle(cq).forEach(q => { if (list.length < 10 && !list.some(x => x.prompt === q.prompt)) list.push(q); });
-  // small banks (e.g. science): top up from the chapter's other lessons + approved questions, so a session never ends after 1 question
-  if (list.length < 10 && n) for (let i = 0; list.length < 10 && i < 400; i++) { const q = D.generate(ch, lessons[i % n]); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); }
-  if (list.length < 10) shuffle(customFor(ch)).forEach(q => { if (list.length < 10 && !list.some(x => x.prompt === q.prompt)) list.push(q); });
-  return shuffle(list);
-}
-function buildMock(n) {
-  const chs = unlocked().filter(playable), list = [];
-  for (let i = 0; list.length < n && i < n * 5; i++) {
-    const ch = chs[i % chs.length], cq = customFor(ch);
-    const q = (cq.length && Math.random() < 0.2) ? cq[Math.floor(Math.random() * cq.length)] : D.generate(ch);
-    if (q && !list.some(x => x.prompt === q.prompt)) list.push(q);
-  }
-  return shuffle(list);
-}
-function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-function startQuiz(mode, list, title, chapterId) {
-  if (!list.length) return toast('No questions here yet — ask your parent to add some! 🙂');
-  quiz = { mode, chapter: chapterId, list, i: 0, title, tries: 0, hint: false, t0: Date.now(), results: [], phase: 'ask', picked: null, wrongPicks: [] };
-  view = { name: 'quiz' }; render(); scrollTo(0, 0);
-}
+    .btn:active {
+      transform: scale(.97);
+    }
 
-// ---------- UI pieces ----------
-// ---------- levels (from lifetime XP, which never drops) ----------
-const LEVELS = [
-  { lv: 1, xp: 0, title: 'Number Explorer', icon: '🌱' }, { lv: 2, xp: 100, title: 'Digit Detective', icon: '🔍' },
-  { lv: 3, xp: 220, title: 'Times-Table Scout', icon: '🧭' }, { lv: 4, xp: 360, title: 'Decimal Dasher', icon: '⚡' },
-  { lv: 5, xp: 520, title: 'Fraction Ranger', icon: '🏹', unlock: '🍭 Candy Cloud theme' }, { lv: 6, xp: 680, title: 'Ratio Captain', icon: '⛵' },
-  { lv: 7, xp: 850, title: 'Percent Hero', icon: '🦸‍♀️' }, { lv: 8, xp: 1000, title: 'Algebra Knight', icon: '⚔️', unlock: '🌈 Rainbow avatar ring' },
-  { lv: 9, xp: 1200, title: 'Geometry Wizard', icon: '🪄', unlock: '✨ Extra confetti' }, { lv: 10, xp: 1450, title: 'Grand Math Master', icon: '👑', unlock: '👑 Royal Gold theme' },
-];
-function lvl(xp) {
-  let cur = LEVELS[0], next = LEVELS[1];
-  LEVELS.forEach((L, i) => { if (xp >= L.xp) { cur = L; next = LEVELS[i + 1] || null; } });
-  const pct = next ? Math.min(100, Math.round(100 * (xp - cur.xp) / (next.xp - cur.xp))) : 100;
-  return { cur, next, pct, rem: next ? next.xp - xp : 0 };
-}
-const myLevel = () => lvl(points().earned).cur.lv;
-function checkLevelUp() {
-  const L = lvl(points().earned).cur;
-  if (S.lastLv == null) { S.lastLv = L.lv; persist(); return; }
-  if (L.lv > S.lastLv) { S.lastLv = L.lv; persist(); if (view.name === 'quiz') S.pendingLvUp = L.lv; else levelUpModal(L); }
-}
-function levelUpModal(L) {
-  celebrate(true); if (L.lv >= 9) setTimeout(() => celebrate(true), 500);
-  const box = document.createElement('div'); box.className = 'fixed inset-0 z-50 bg-slate-900/60 grid place-items-center p-4';
-  box.innerHTML = `<div class="card max-w-sm w-full p-6 text-center pop border-4 border-amber-300"><div class="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-extrabold uppercase tracking-wider">🎉 Level up!</div>
+    .card {
+      background: #fff;
+      border-radius: 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+    }
+
+    .pop {
+      animation: pop .35s ease-out;
+    }
+
+    @keyframes pop {
+      0% {
+        transform: scale(.9);
+        opacity: 0
+      }
+
+      100% {
+        transform: scale(1);
+        opacity: 1
+      }
+    }
+
+    .shake {
+      animation: shake .4s;
+    }
+
+    @keyframes shake {
+      25% {
+        transform: translateX(-6px)
+      }
+
+      75% {
+        transform: translateX(6px)
+      }
+    }
+
+    .confetti {
+      position: fixed;
+      top: -40px;
+      font-size: 28px;
+      pointer-events: none;
+      animation: fall 1.6s ease-in forwards;
+      z-index: 50;
+    }
+
+    @keyframes fall {
+      to {
+        transform: translateY(110vh) rotate(540deg);
+        opacity: .6
+      }
+    }
+  </style>
+</head>
+
+<body class="text-slate-800">
+  <div id="app" class="max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto px-4 md:px-6 pb-24 lg:pb-10 lg:pl-32"></div>
+  <script>
+    (() => {
+      'use strict';
+      const D = window.MathStudioData, CFG = window.STUDIO_CONFIG || {}, GOAL = CFG.DAILY_GOAL || 10;
+      const KEY = 'joury_math_y6_t1_v1';
+      const TERM1 = D.CHAPTERS.filter(c => c.term === 1).map(c => c.id);
+      const DAY = 864e5;
+      const $ = s => document.querySelector(s);
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const today = () => new Date().toLocaleDateString('en-CA');
+
+      // ---------- state ----------
+      const fresh = () => ({ missionsDone: [], avatar: '🦄', xp: 0, total: 0, correct: 0, streak: 0, best: 0, dayStreak: 0, lastDay: null, daily: { date: today(), count: 0 }, stats: {}, mistakes: [], log: [], control: null, custom: [] });
+      let S; try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch { S = fresh(); }
+      const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
+      // avatar + theme (older saves stored a plain emoji)
+      S.av = Avatar.norm(S.av || (S.avatar ? { c: S.avatar, bg: '#FCE7F3', a: '' } : null)); S.theme = Avatar.THEMES[S.theme] ? S.theme : 'classic';
+      Avatar.applyTheme(S.theme);
+      let saveT = null;
+      function saveLook() { persist(); clearTimeout(saveT); saveT = setTimeout(() => { if (DB.configured && DB.me()) DB.saveProfile({ avatar: S.av, theme: S.theme }); }, 800); }
+      function adoptCloudLook() { const me = DB.me(); if (!me) return; if (me.avatar) S.av = Avatar.norm(me.avatar); if (me.theme && Avatar.THEMES[me.theme]) S.theme = me.theme; Avatar.applyTheme(S.theme); persist(); }
+      if (S.daily.date !== today()) S.daily = { date: today(), count: 0 };
+      const sessionId = Math.random().toString(36).slice(2, 10);
+
+      let RW = null; // rewards: { milestones, wishes, earned }
+      let view = { name: 'home' }, quiz = null, syncState = DB.configured ? 'sync' : 'local';
+
+      const kidGrade = () => DB.me()?.grade || 6;
+      const subjOn = id => !DB.configured || (DB.me()?.subjects || ['math']).includes(id);
+      const subjReady = id => subjOn(id) && D.subjectReady(id, kidGrade(), S.custom);
+      function curSubj() {
+        if (S.subject && subjReady(S.subject)) return S.subject;
+        const ready = ['math', 'science', 'arabic', 'social', 'english', 'german'].find(subjReady);
+        S.subject = ready || 'math';
+        return S.subject;
+      }
+      const curChapters = () => D.chaptersFor(curSubj(), kidGrade());
+      const curTerm1 = () => { const chs = curChapters(), t1 = chs.filter(c => c.term === 1).map(c => c.id); return t1.length ? t1 : chs.map(c => c.id); };
+      const unlocked = () => {
+        const chs = curChapters(), ids = new Set(chs.map(c => c.id));
+        const ctl = (S.control && Array.isArray(S.control.unlocked)) ? S.control.unlocked.filter(id => ids.has(id)) : [];
+        return ctl.length ? ctl : curTerm1();
+      };
+      const customFor = ch => (S.custom || []).filter(q => q.chapter === ch);
+      const playable = ch => D.hasGenerator(ch) || customFor(ch).length > 0;
+      const chStat = ch => S.stats[ch] || (S.stats[ch] = { a: 0, c: 0, lessons: {} });
+      const pct = (c, a) => a ? Math.round(100 * c / a) : 0;
+      const dueMistakes = () => S.mistakes.filter(m => m.due <= Date.now());
+      const chapter = id => D.findChapter(id) || { id, num: '?', term: 1, icon: '📘', title: id, lessons: [] };
+      const prog = ch => D.chapterProgress(ch, S.stats[ch]?.lessons, (S.custom || []).filter(q => q.chapter === ch).map(q => q.lesson)) || { lessons: [], available: 0, progress: 0, accuracy: null, attempts: 0, completeLessons: 0 };
+      const mastered = ch => { const P = prog(ch); return P.progress >= 100 && P.accuracy >= 80; };
+
+      function applySubjectChapters(rows) {
+        const byKey = {};
+        (rows || []).forEach(r => { const k = `${r.subject}:${r.grade}`; (byKey[k] = byKey[k] || []).push({ id: r.chapter_id, num: r.num, term: r.term, icon: r.icon, title: r.title, lessons: r.lessons }); });
+        Object.entries(byKey).forEach(([k, list]) => { const [s, g] = k.split(':'); D.registerCurriculum(s, +g, list, true); });
+      }
+      if (S.subjectChapters) applySubjectChapters(S.subjectChapters);
+
+      // ---------- cloud ----------
+      async function pullCloud() {
+        if (!DB.configured) return;
+        try {
+          await DB.whoami();   // picks up subjects / grade a parent just changed
+          const [ctl, qs, schs] = await Promise.all([DB.getControl(), DB.getCustomQuestions(), DB.getSubjectChapters()]);
+          if (schs && schs.length) { S.subjectChapters = schs; applySubjectChapters(schs); }
+          let didReset = false;
+          if (ctl) {
+            const rtag = (ctl.mission_id || '').match(/^(r\d+):/)?.[1] || null;
+            if (rtag && S.resetTag !== rtag) {
+              DB.clearQueue();
+              const av = S.av, locked = (Avatar.THEMES[S.theme]?.level || 0) > 1, theme = locked ? 'classic' : S.theme;
+              S = Object.assign(fresh(), { av, theme, resetTag: rtag, lastLv: 1, subjectChapters: S.subjectChapters });
+              if (locked) { Avatar.applyTheme(theme); saveLook(); }
+              RW = null; editWish = null; quiz = null;
+              if (!NAV_VIEWS.includes(view.name)) view = { name: 'home' };
+              didReset = true;
+            }
+            S.control = ctl;
+          }
+          S.custom = (qs || []).map(q => ({ id: 'c' + q.id, subject: q.subject || D.findChapter(q.chapter)?.subject || 'math', grade: q.grade || D.findChapter(q.chapter)?.grade || 6, chapter: q.chapter, lesson: q.lesson || 0, difficulty: q.difficulty || 2, target_time_sec: D.defaultTargetSec(q), type: q.type, prompt: q.prompt, answer: q.answer, options: q.type === 'mcq' ? (q.options || []).filter(Boolean) : undefined, steps: (q.steps || []).filter(Boolean), visual: q.visual, custom: true }));
+          persist(); setSync((await DB.flush()).ok ? 'ok' : 'offline');
+          await loadRewards();
+          if (didReset) { if (chatReady) loadChat(); if (help.ready) loadHelp(); render(); }
+          else if (view.name === 'home') render();
+        } catch { setSync('offline'); }
+      }
+      let RWerr = false;
+      async function loadRewards() { try { const r = await DB.getRewards(); if (r) { RW = r; RWerr = false; checkLevelUp(); } else RWerr = true; } catch { RWerr = true; } if (view.name === 'rewards' || view.name === 'home') render(); }
+      const SPENT = ['claimed', 'approved', 'delivered'];
+      function points() {
+        const earned = RW && RW.earned != null ? Math.max(RW.earned, 0) : S.xp;
+        const spent = RW ? RW.wishes.filter(w => SPENT.includes(w.status)).reduce((s, w) => s + (RW.milestones.find(m => m.id === w.milestone_id)?.points || 0), 0) : 0;
+        return { earned, spent, balance: earned - spent };
+      }
+      function setSync(s) { syncState = s; const el = $('#sync'); if (el) el.outerHTML = syncPill(); }
+      function syncPill() {
+        const p = DB.pending();
+        const m = { ok: ['☁️ Synced', 'bg-emerald-50 text-emerald-700'], sync: ['⏳ Syncing', 'bg-slate-100 text-slate-500'], offline: [`📴 Saved on phone${p ? ' (' + p + ')' : ''}`, 'bg-amber-50 text-amber-700'], local: ['💾 Local mode', 'bg-slate-100 text-slate-500'] }[syncState];
+        return `<span id="sync" class="text-xs font-semibold px-2.5 py-1 rounded-full ${m[1]}">${m[0]}</span>`;
+      }
+
+      // ---------- recording ----------
+      function record(q, userAns, ok, firstTry, mode) {
+        const ch = chStat(q.chapter), l = ch.lessons[q.lesson] || (ch.lessons[q.lesson] = { a: 0, c: 0 });
+        ch.a++; l.a++; if (firstTry) { ch.c++; l.c++; }
+        S.total++; if (ok) S.correct++;
+        S.streak = firstTry ? S.streak + 1 : 0; S.best = Math.max(S.best, S.streak);
+        const xp = ok ? 5 : 0; S.xp += xp; if (RW && RW.earned != null) RW.earned += xp;
+        { const d = dayState(); d.run = firstTry ? d.run + 1 : 0; d.best = Math.max(d.best, d.run); if (mode === 'mistakes' && firstTry) d.fixed++; }
+        const t = today();
+        if (S.daily.date !== t) S.daily = { date: t, count: 0 };
+        S.daily.count++;
+        if (S.lastDay !== t) { const y = new Date(Date.now() - DAY).toLocaleDateString('en-CA'); S.dayStreak = S.lastDay === y ? S.dayStreak + 1 : 1; S.lastDay = t; }
+        // mistakes queue (spaced review): now → +1 day → +3 days → cleared
+        const sig = q.prompt;
+        const ex = S.mistakes.find(m => m.q.prompt === sig);
+        if (mode === 'mistakes' && ex) {
+          if (firstTry) { ex.level++; if (ex.level >= 3) S.mistakes = S.mistakes.filter(m => m !== ex); else ex.due = Date.now() + (ex.level === 1 ? 1 : 3) * DAY; }
+          else { ex.level = 0; ex.due = Date.now() + DAY; }
+        } else if (!firstTry && !ex) S.mistakes.push({ q: strip(q), level: 0, due: Date.now(), added: Date.now() });
+        const elapsedMs = Date.now() - quiz.t0, targetMs = D.defaultTargetSec(q) * 1000;
+        quiz.lastTimeMs = elapsedMs; quiz.lastTargetMs = targetMs;
+        const row = { session_id: sessionId, subject: q.subject || chapter(q.chapter)?.subject || curSubj(), mode, chapter: q.chapter, lesson: q.lesson, question: q.prompt, user_answer: String(userAns), correct_answer: String(q.answer), is_correct: ok, first_try: firstTry, hint_used: !!quiz.hint, tries: quiz.tries, time_ms: elapsedMs, target_ms: targetMs, xp, created_at: new Date().toISOString() };
+        S.log.push(row); if (S.log.length > 3000) S.log = S.log.slice(-3000);
+        persist();
+        if (DB.configured) DB.logAttempt(row).then(r => setSync(r.ok ? 'ok' : 'offline'));
+        checkLevelUp();
+        return xp;
+      }
+      const strip = q => ({ id: q.id, subject: q.subject, grade: q.grade, chapter: q.chapter, lesson: q.lesson, difficulty: q.difficulty, target_time_sec: D.defaultTargetSec(q), type: q.type, prompt: q.prompt, answer: q.answer, options: q.options, accept: q.accept, steps: q.steps, visual: q.visual });
+
+      // ---------- quiz builders ----------
+      function buildPractice(ch, lesson) {
+        const list = [], cq = customFor(ch).filter(q => lesson == null || q.lesson === lesson);
+        const hasGen = lesson == null ? D.hasGenerator(ch) : D.hasLesson(ch, lesson);
+        shuffle(cq).slice(0, hasGen ? 4 : 10).sort((a, b) => (a.difficulty || 2) - (b.difficulty || 2)).forEach(q => { if (!list.some(x => x.prompt === q.prompt)) list.push(q); });
+        const lessons = D.hasGenerator(ch) ? D.GEN[ch].map((f, i) => f ? i : -1).filter(i => i >= 0) : [], n = lessons.length;
+        for (let i = 0; list.length < 10 && n && (lesson == null || D.hasLesson(ch, lesson)); i++) { const q = D.generate(ch, lesson ?? lessons[i % n]); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); if (i > 400) break; }
+        if (list.length < 10) shuffle(cq).forEach(q => { if (list.length < 10 && !list.some(x => x.prompt === q.prompt)) list.push(q); });
+        // small banks (e.g. science): top up from the chapter's other lessons + approved questions, so a session never ends after 1 question
+        if (list.length < 10 && n) for (let i = 0; list.length < 10 && i < 400; i++) { const q = D.generate(ch, lessons[i % n]); if (q && !list.some(x => x.prompt === q.prompt)) list.push(q); }
+        if (list.length < 10) shuffle(customFor(ch)).forEach(q => { if (list.length < 10 && !list.some(x => x.prompt === q.prompt)) list.push(q); });
+        return shuffle(list);
+      }
+      function buildMock(n) {
+        const chs = unlocked().filter(playable), list = [];
+        for (let i = 0; list.length < n && i < n * 5; i++) {
+          const ch = chs[i % chs.length], cq = customFor(ch);
+          const q = (cq.length && Math.random() < 0.2) ? cq[Math.floor(Math.random() * cq.length)] : D.generate(ch);
+          if (q && !list.some(x => x.prompt === q.prompt)) list.push(q);
+        }
+        return shuffle(list);
+      }
+      function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } return a; }
+      function startQuiz(mode, list, title, chapterId) {
+        if (!list.length) return toast('No questions here yet — ask your parent to add some! 🙂');
+        quiz = { mode, chapter: chapterId, list, i: 0, title, tries: 0, hint: false, t0: Date.now(), results: [], phase: 'ask', picked: null, wrongPicks: [] };
+        view = { name: 'quiz' }; render(); scrollTo(0, 0);
+      }
+
+      // ---------- UI pieces ----------
+      // ---------- levels (from lifetime XP, which never drops) ----------
+      const LEVELS = [
+        { lv: 1, xp: 0, title: 'Number Explorer', icon: '🌱' }, { lv: 2, xp: 100, title: 'Digit Detective', icon: '🔍' },
+        { lv: 3, xp: 220, title: 'Times-Table Scout', icon: '🧭' }, { lv: 4, xp: 360, title: 'Decimal Dasher', icon: '⚡' },
+        { lv: 5, xp: 520, title: 'Fraction Ranger', icon: '🏹', unlock: '🍭 Candy Cloud theme' }, { lv: 6, xp: 680, title: 'Ratio Captain', icon: '⛵' },
+        { lv: 7, xp: 850, title: 'Percent Hero', icon: '🦸‍♀️' }, { lv: 8, xp: 1000, title: 'Algebra Knight', icon: '⚔️', unlock: '🌈 Rainbow avatar ring' },
+        { lv: 9, xp: 1200, title: 'Geometry Wizard', icon: '🪄', unlock: '✨ Extra confetti' }, { lv: 10, xp: 1450, title: 'Grand Math Master', icon: '👑', unlock: '👑 Royal Gold theme' },
+      ];
+      function lvl(xp) {
+        let cur = LEVELS[0], next = LEVELS[1];
+        LEVELS.forEach((L, i) => { if (xp >= L.xp) { cur = L; next = LEVELS[i + 1] || null; } });
+        const pct = next ? Math.min(100, Math.round(100 * (xp - cur.xp) / (next.xp - cur.xp))) : 100;
+        return { cur, next, pct, rem: next ? next.xp - xp : 0 };
+      }
+      const myLevel = () => lvl(points().earned).cur.lv;
+      function checkLevelUp() {
+        const L = lvl(points().earned).cur;
+        if (S.lastLv == null) { S.lastLv = L.lv; persist(); return; }
+        if (L.lv > S.lastLv) { S.lastLv = L.lv; persist(); if (view.name === 'quiz') S.pendingLvUp = L.lv; else levelUpModal(L); }
+      }
+      function levelUpModal(L) {
+        celebrate(true); if (L.lv >= 9) setTimeout(() => celebrate(true), 500);
+        const box = document.createElement('div'); box.className = 'fixed inset-0 z-50 bg-slate-900/60 grid place-items-center p-4';
+        box.innerHTML = `<div class="card max-w-sm w-full p-6 text-center pop border-4 border-amber-300"><div class="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-extrabold uppercase tracking-wider">🎉 Level up!</div>
     <div class="text-6xl my-3">${L.icon}</div><h2 class="text-2xl font-extrabold">Level ${L.lv}!</h2><p class="font-bold text-indigo-600">${L.title}</p>
     <p class="text-xs text-slate-500 mt-2">Your level never goes down, even when you spend Star Coins on gifts.</p>
     ${L.unlock ? `<div class="mt-4 p-3 rounded-2xl bg-gradient-to-r from-pink-50 to-amber-50 border border-amber-200"><div class="text-xs font-bold text-amber-800 uppercase">🎁 Free unlock</div><div class="font-extrabold mt-0.5">${L.unlock}</div></div>` : ''}
     <button class="btn w-full mt-5 bg-amber-500 text-white text-base">Awesome! Keep going 🚀</button></div>`;
-  box.onclick = e => { if (e.target === box || e.target.closest('button')) box.remove(); };
-  document.body.appendChild(box);
-}
+        box.onclick = e => { if (e.target === box || e.target.closest('button')) box.remove(); };
+        document.body.appendChild(box);
+      }
 
-// ---------- server-counted bonus XP (chests, quests): saved like an answer, so the wishlist & monitor stay in sync ----------
-function bonusXp(xp, label) {
-  S.xp += xp; if (RW && RW.earned != null) RW.earned += xp;
-  const row = { session_id: sessionId, mode: 'bonus', chapter: null, lesson: null, question: label, user_answer: '', correct_answer: '', is_correct: true, first_try: true, hint_used: false, tries: 0, time_ms: 0, xp, created_at: new Date().toISOString() };
-  S.log.push(row); persist(); if (DB.configured) DB.logAttempt(row).then(r => setSync(r.ok ? 'ok' : 'offline'));
-  checkLevelUp();
-}
-const dayState = () => { const t = today(); if (S.daily.date !== t) S.daily = { date: t, count: 0 }; const d = S.daily; d.chests = d.chests || {}; d.quests = d.quests || {}; d.best = d.best || 0; d.run = d.run || 0; d.fixed = d.fixed || 0; d.rounds = d.rounds || 0; return d; };
-const CHESTS = [{ goal: 10, icon: '🥉', label: 'Daily goal', bonus: 10 }, { goal: 20, icon: '🥈', label: 'Super round', bonus: 20 }, { goal: 30, icon: '🥇', label: 'Overdrive!', bonus: 30 }];
-const QUESTS = [
-  { id: 'streak', icon: '⚡', title: 'Hot streak: 5 right first try in a row', max: 5, reward: 15, cur: d => Math.min(5, d.best) },
-  { id: 'fix', icon: '🔧', title: 'Mistake buster: fix 2 mistakes', max: 2, reward: 10, cur: d => Math.min(2, d.fixed) },
-  { id: 'rounds', icon: '🏁', title: 'Finish 2 practice rounds', max: 2, reward: 15, cur: d => Math.min(2, d.rounds) },
-];
+      // ---------- server-counted bonus XP (chests, quests): saved like an answer, so the wishlist & monitor stay in sync ----------
+      function bonusXp(xp, label) {
+        S.xp += xp; if (RW && RW.earned != null) RW.earned += xp;
+        const row = { session_id: sessionId, mode: 'bonus', chapter: null, lesson: null, question: label, user_answer: '', correct_answer: '', is_correct: true, first_try: true, hint_used: false, tries: 0, time_ms: 0, xp, created_at: new Date().toISOString() };
+        S.log.push(row); persist(); if (DB.configured) DB.logAttempt(row).then(r => setSync(r.ok ? 'ok' : 'offline'));
+        checkLevelUp();
+      }
+      const dayState = () => { const t = today(); if (S.daily.date !== t) S.daily = { date: t, count: 0 }; const d = S.daily; d.chests = d.chests || {}; d.quests = d.quests || {}; d.best = d.best || 0; d.run = d.run || 0; d.fixed = d.fixed || 0; d.rounds = d.rounds || 0; return d; };
+      const CHESTS = [{ goal: 10, icon: '🥉', label: 'Daily goal', bonus: 10 }, { goal: 20, icon: '🥈', label: 'Super round', bonus: 20 }, { goal: 30, icon: '🥇', label: 'Overdrive!', bonus: 30 }];
+      const QUESTS = [
+        { id: 'streak', icon: '⚡', title: 'Hot streak: 5 right first try in a row', max: 5, reward: 15, cur: d => Math.min(5, d.best) },
+        { id: 'fix', icon: '🔧', title: 'Mistake buster: fix 2 mistakes', max: 2, reward: 10, cur: d => Math.min(2, d.fixed) },
+        { id: 'rounds', icon: '🏁', title: 'Finish 2 practice rounds', max: 2, reward: 15, cur: d => Math.min(2, d.rounds) },
+      ];
 
-function header() {
-  const P = points(), L = lvl(P.earned), rainbow = L.cur.lv >= 8;
-  return `<header class="card p-4 mb-4 mt-3">
+      function header() {
+        const P = points(), L = lvl(P.earned), rainbow = L.cur.lv >= 8;
+        return `<header class="card p-4 mb-4 mt-3">
     <div class="flex items-center justify-between gap-3">
       <button data-go="profile" class="flex items-center gap-3 min-w-0 text-left" aria-label="Profile">
         <span class="relative shrink-0"><span class="block rounded-full p-[3px]" style="background:${rainbow ? 'conic-gradient(#F59E0B,#EC4899,#6366F1,#10B981,#F59E0B)' : 'rgb(var(--p200))'}">${Avatar.html(S.av, 54)}</span>
@@ -265,202 +327,209 @@ function header() {
       <span class="font-extrabold text-indigo-600 text-right">${L.next ? `${L.rem} XP to Level ${L.next.lv} ${L.next.icon}` : 'MAX LEVEL 👑'}</span></div>
       <div class="h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500" style="width:${L.pct}%"></div></div></div>
   </header>`;
-}
-function ring(n, goal) {
-  const p = Math.min(1, n / goal), r = 34, c = 2 * Math.PI * r;
-  return `<svg viewBox="0 0 80 80" width="84" height="84"><circle cx="40" cy="40" r="${r}" fill="none" style="stroke:rgb(var(--p100))" stroke-width="9"/><circle cx="40" cy="40" r="${r}" fill="none" style="stroke:${p >= 1 ? '#10B981' : 'rgb(var(--p600))'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="#1E293B">${p >= 1 ? '✓' : n + '/' + goal}</text></svg>`;
-}
-function chapterCard(c) {
-  const open = unlocked().includes(c.id) && playable(c.id), P = prog(c.id), m = P.progress, focus = S.control?.focus_chapter === c.id;
-  return `<button ${open ? `data-chapter="${c.id}"` : 'disabled'} class="card p-4 text-left flex flex-col gap-2 ${open ? 'active:scale-[.98]' : 'opacity-50'} ${focus ? 'ring-2 ring-amber-400' : ''}">
+      }
+      function ring(n, goal) {
+        const p = Math.min(1, n / goal), r = 34, c = 2 * Math.PI * r;
+        return `<svg viewBox="0 0 80 80" width="84" height="84"><circle cx="40" cy="40" r="${r}" fill="none" style="stroke:rgb(var(--p100))" stroke-width="9"/><circle cx="40" cy="40" r="${r}" fill="none" style="stroke:${p >= 1 ? '#10B981' : 'rgb(var(--p600))'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="#1E293B">${p >= 1 ? '✓' : n + '/' + goal}</text></svg>`;
+      }
+      function chapterCard(c) {
+        const open = unlocked().includes(c.id) && playable(c.id), P = prog(c.id), m = P.progress, focus = S.control?.focus_chapter === c.id;
+        return `<button ${open ? `data-chapter="${c.id}"` : 'disabled'} class="card p-4 text-left flex flex-col gap-2 ${open ? 'active:scale-[.98]' : 'opacity-50'} ${focus ? 'ring-2 ring-amber-400' : ''}">
     <div class="flex items-center justify-between"><span class="text-3xl">${c.icon}</span>${mastered(c.id) ? '<span title="Mastered">🏅</span>' : open ? '' : '<span>🔒</span>'}</div>
     <div class="text-xs font-semibold text-indigo-600">Chapter ${c.num}</div>
     <div class="font-bold leading-snug">${esc(c.title)}</div>
     ${open ? `<div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${m >= 100 ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${P.attempts ? Math.max(m, 3) : 0}%"></div></div><div class="text-xs text-slate-500">${P.attempts ? `<b>${m}% done</b> · ${P.completeLessons}/${P.available} lessons<br>${P.accuracy}% right first time` : 'Not started'}</div>` : '<div class="text-xs text-slate-500">Coming soon</div>'}
   </button>`;
-}
+      }
 
-const missionPts = () => (S.control?.focus_chapter && S.control?.mission_points) || 0;
-const missionDone = () => !!S.control?.mission_id && (S.missionsDone || []).includes(S.control.mission_id);
-function checkMission() {
-  const c = S.control; if (!quiz || quiz.mode !== 'practice' || !c?.focus_chapter || quiz.chapter !== c.focus_chapter || !missionPts() || missionDone()) return 0;
-  if (quiz.results.length < Math.min(10, quiz.list.length)) return 0;
-  const pts = missionPts(); S.missionsDone = [...(S.missionsDone || []), c.mission_id].slice(-50); S.xp += pts; persist();
-  const row = { session_id: sessionId, mode: 'mission', chapter: c.focus_chapter, lesson: null, question: `🎯 Mission bonus: ${chapter(c.focus_chapter).title}`, user_answer: c.mission_id, correct_answer: '', is_correct: true, first_try: true, hint_used: false, tries: 0, time_ms: 0, xp: pts, created_at: new Date().toISOString() };
-  S.log.push(row); persist(); if (DB.configured) DB.logAttempt(row).then(r => { setSync(r.ok ? 'ok' : 'offline'); loadRewards(); });
-  return pts;
-}
-// ---------- subjects (a parent switches each one on per child) ----------
-const SUBJECTS = [
-  { id: 'math', name: 'Math', icon: '🔢', color: 'from-indigo-50 to-sky-50' },
-  { id: 'arabic', name: 'Arabic', sub: 'العربية', icon: '🌙', color: 'from-emerald-50 to-teal-50' },
-  { id: 'social', name: 'Social Studies', icon: '🌍', color: 'from-amber-50 to-orange-50' },
-  { id: 'science', name: 'Science', icon: '🔬', color: 'from-lime-50 to-green-50' },
-  { id: 'english', name: 'English', icon: '📘', color: 'from-blue-50 to-indigo-50' },
-  { id: 'german', name: 'German', sub: 'Deutsch', icon: '📙', color: 'from-rose-50 to-amber-50' },
-];
-const anySubjectReady = () => SUBJECTS.some(s => subjReady(s.id));
-function subjectTiles() {
-  const active = curSubj();
-  return `<section class="mb-4"><div class="flex items-center justify-between mb-2"><h2 class="font-extrabold">📚 My subjects</h2>${DB.configured ? `<span class="text-xs font-semibold text-slate-400">Grade ${kidGrade()}</span>` : ''}</div>
+      const missionPts = () => (S.control?.focus_chapter && S.control?.mission_points) || 0;
+      const missionDone = () => !!S.control?.mission_id && (S.missionsDone || []).includes(S.control.mission_id);
+      function checkMission() {
+        const c = S.control; if (!quiz || quiz.mode !== 'practice' || !c?.focus_chapter || quiz.chapter !== c.focus_chapter || !missionPts() || missionDone()) return 0;
+        if (quiz.results.length < Math.min(10, quiz.list.length)) return 0;
+        const pts = missionPts(); S.missionsDone = [...(S.missionsDone || []), c.mission_id].slice(-50); S.xp += pts; persist();
+        const row = { session_id: sessionId, mode: 'mission', chapter: c.focus_chapter, lesson: null, question: `🎯 Mission bonus: ${chapter(c.focus_chapter).title}`, user_answer: c.mission_id, correct_answer: '', is_correct: true, first_try: true, hint_used: false, tries: 0, time_ms: 0, xp: pts, created_at: new Date().toISOString() };
+        S.log.push(row); persist(); if (DB.configured) DB.logAttempt(row).then(r => { setSync(r.ok ? 'ok' : 'offline'); loadRewards(); });
+        return pts;
+      }
+      // ---------- subjects (a parent switches each one on per child) ----------
+      const SUBJECTS = [
+        { id: 'math', name: 'Math', icon: '🔢', color: 'from-indigo-50 to-sky-50' },
+        { id: 'arabic', name: 'Arabic', sub: 'العربية', icon: '🌙', color: 'from-emerald-50 to-teal-50' },
+        { id: 'social', name: 'Social Studies', icon: '🌍', color: 'from-amber-50 to-orange-50' },
+        { id: 'science', name: 'Science', icon: '🔬', color: 'from-lime-50 to-green-50' },
+        { id: 'english', name: 'English', icon: '📘', color: 'from-blue-50 to-indigo-50' },
+        { id: 'german', name: 'German', sub: 'Deutsch', icon: '📙', color: 'from-rose-50 to-amber-50' },
+      ];
+      const anySubjectReady = () => SUBJECTS.some(s => subjReady(s.id));
+      function subjectTiles() {
+        const active = curSubj();
+        return `<section class="mb-4"><div class="flex items-center justify-between mb-2"><h2 class="font-extrabold">📚 My subjects</h2>${DB.configured ? `<span class="text-xs font-semibold text-slate-400">Grade ${kidGrade()}</span>` : ''}</div>
     <div class="grid grid-cols-3 md:grid-cols-6 gap-2">${SUBJECTS.map(s => {
-      const on = subjOn(s.id), ready = subjReady(s.id), sel = ready && active === s.id;
-      const state = !on ? '🔒 Ask a parent' : sel ? '✓ Active ›' : ready ? 'Practise ›' : 'Coming soon';
-      return `<button data-subj="${s.id}" data-ready="${ready ? '1' : ''}" class="card p-3 text-center bg-gradient-to-br ${on ? s.color : 'from-slate-50 to-slate-100'} ${on ? '' : 'opacity-60 grayscale'} border-2 ${sel ? 'border-indigo-600 ring-2 ring-indigo-200' : ready ? 'border-indigo-200' : 'border-transparent'}">
+          const on = subjOn(s.id), ready = subjReady(s.id), sel = ready && active === s.id;
+          const state = !on ? '🔒 Ask a parent' : sel ? '✓ Active ›' : ready ? 'Practise ›' : 'Coming soon';
+          return `<button data-subj="${s.id}" data-ready="${ready ? '1' : ''}" class="card p-3 text-center bg-gradient-to-br ${on ? s.color : 'from-slate-50 to-slate-100'} ${on ? '' : 'opacity-60 grayscale'} border-2 ${sel ? 'border-indigo-600 ring-2 ring-indigo-200' : ready ? 'border-indigo-200' : 'border-transparent'}">
         <div class="text-3xl">${s.icon}</div><div class="font-extrabold text-sm mt-1 leading-tight">${s.name}</div>${s.sub ? `<div class="text-[11px] text-slate-500" dir="auto">${s.sub}</div>` : ''}
-        <div class="text-[11px] font-bold mt-1 ${sel ? 'text-indigo-700' : ready ? 'text-indigo-600' : on ? 'text-amber-600' : 'text-slate-400'}">${state}</div></button>`; }).join('')}</div></section>`;
-}
-function nextLesson() {
-  let best = null;
-  unlocked().filter(playable).forEach(id => prog(id).lessons.forEach(L => {
-    if (!L.available || L.progress >= 100) return;
-    const score = L.a ? 1000 + L.progress : 0;
-    if (!best || score > best.score) best = { id, L, score };
-  }));
-  return best;
-}
-function homeView() {
-  const ctl = S.control, fc = ctl?.focus_chapter && D.findChapter(ctl.focus_chapter), due = dueMistakes().length, d = dayState();
-  const t1 = curTerm1(), ready = t1.length ? Math.round(t1.reduce((sum, id) => sum + prog(id).progress, 0) / t1.length) : 0, nx = nextLesson(), T = D.LESSON_TARGET;
-  const sMeta = SUBJECTS.find(s => s.id === curSubj()) || SUBJECTS[0];
-  const mission = fc ? `<button data-chapter="${fc.id}" class="w-full text-left card p-4 mb-4 border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50 pop">
+        <div class="text-[11px] font-bold mt-1 ${sel ? 'text-indigo-700' : ready ? 'text-indigo-600' : on ? 'text-amber-600' : 'text-slate-400'}">${state}</div></button>`;
+        }).join('')}</div></section>`;
+      }
+      function nextLesson() {
+        let best = null;
+        unlocked().filter(playable).forEach(id => prog(id).lessons.forEach(L => {
+          if (!L.available || L.progress >= 100) return;
+          const score = L.a ? 1000 + L.progress : 0;
+          if (!best || score > best.score) best = { id, L, score };
+        }));
+        return best;
+      }
+      function homeView() {
+        const ctl = S.control, fc = ctl?.focus_chapter && D.findChapter(ctl.focus_chapter), due = dueMistakes().length, d = dayState();
+        const t1 = curTerm1(), ready = t1.length ? Math.round(t1.reduce((sum, id) => sum + prog(id).progress, 0) / t1.length) : 0, nx = nextLesson(), T = D.LESSON_TARGET;
+        const sMeta = SUBJECTS.find(s => s.id === curSubj()) || SUBJECTS[0];
+        const mission = fc ? `<button data-chapter="${fc.id}" class="w-full text-left card p-4 mb-4 border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50 pop">
       <div class="flex items-center justify-between gap-2"><span class="text-xs font-extrabold text-amber-800 uppercase tracking-wide">🌟 Special mission</span>${missionPts() ? `<span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${missionDone() ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-900'}">${missionDone() ? '✓ +' + missionPts() + ' earned' : '+' + missionPts() + ' XP & 💎'}</span>` : ''}</div>
       <div class="text-base font-extrabold mt-1.5">${fc.icon} Ch ${fc.num}: ${esc(fc.title)}</div>${ctl.focus_note ? `<div class="text-xs text-slate-600 mt-0.5 italic">"${esc(ctl.focus_note)}"</div>` : ''}
       <div class="btn mt-3 grid place-items-center ${missionDone() ? 'bg-emerald-600' : 'bg-amber-500'} text-white text-sm">${missionDone() ? 'Mission complete! Play again →' : '▶ Start mission round (10 Qs)'}</div></button>` : '';
-  const adventure = nx ? (() => { const c = chapter(nx.id), L = nx.L, left = L.target - L.done;
-    return `<div class="card p-4 mb-4 border-l-4 border-indigo-500"><div class="flex items-center justify-between text-xs font-bold text-slate-500"><span>🗺️ CONTINUE ${sMeta.name.toUpperCase()}</span><span class="text-emerald-600 font-extrabold">${left} to master</span></div>
+        const adventure = nx ? (() => {
+          const c = chapter(nx.id), L = nx.L, left = L.target - L.done;
+          return `<div class="card p-4 mb-4 border-l-4 border-indigo-500"><div class="flex items-center justify-between text-xs font-bold text-slate-500"><span>🗺️ CONTINUE ${sMeta.name.toUpperCase()}</span><span class="text-emerald-600 font-extrabold">${left} to master</span></div>
       <div class="flex items-center gap-3 mt-2"><div class="w-12 h-12 rounded-2xl bg-indigo-50 grid place-items-center text-2xl shrink-0">${c.icon}</div><div class="flex-1 min-w-0">
         <div class="font-extrabold text-sm truncate">Ch ${c.num} · L${L.i + 1}: ${esc(L.name)}</div><div class="text-xs text-slate-500 mt-0.5"><b>${L.done} / ${L.target}</b> first-try answers${L.a ? ` · only <b>${left} more</b> to master!` : ' · let\'s start!'}</div>
         <div class="h-2 bg-slate-100 rounded-full overflow-hidden mt-1.5"><div class="h-full bg-indigo-500" style="width:${L.progress}%"></div></div></div></div>
-      <div class="flex gap-2 mt-3"><button data-practice="${nx.id}" data-lesson="${L.i}" class="btn flex-1 bg-indigo-600 text-white text-sm">▶ Keep going (+5 XP / right answer)</button><button data-go="chapters" class="btn px-3 bg-slate-100 text-slate-700 text-xs">All ›</button></div></div>`; })() : '';
-  const chests = `<section class="card p-4 mb-4"><div class="flex items-center justify-between mb-2"><div><div class="font-extrabold text-sm">🔥 Today's bonus chests</div>
+      <div class="flex gap-2 mt-3"><button data-practice="${nx.id}" data-lesson="${L.i}" class="btn flex-1 bg-indigo-600 text-white text-sm">▶ Keep going (+5 XP / right answer)</button><button data-go="chapters" class="btn px-3 bg-slate-100 text-slate-700 text-xs">All ›</button></div></div>`;
+        })() : '';
+        const chests = `<section class="card p-4 mb-4"><div class="flex items-center justify-between mb-2"><div><div class="font-extrabold text-sm">🔥 Today's bonus chests</div>
       <div class="text-xs text-slate-500">Solved today: <b>${d.count}</b>${d.count < 10 ? ` · ${10 - d.count} more for the Bronze chest!` : ' · keep going for Silver & Gold!'}</div></div><span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">${d.count}/30</span></div>
     <div class="h-3 bg-slate-100 rounded-full overflow-hidden mb-3"><div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500" style="width:${Math.min(100, Math.round(100 * d.count / 30))}%"></div></div>
-    <div class="grid grid-cols-3 gap-2">${CHESTS.map(c => { const done = d.chests[c.goal], ready = d.count >= c.goal && !done;
-      return `<button data-chest="${c.goal}" class="p-2.5 rounded-2xl border text-center ${done ? 'bg-emerald-50 border-emerald-200' : ready ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-300 pop' : 'bg-slate-50 border-slate-200 opacity-75'}">
-        <div class="text-2xl">${done ? '✅' : ready ? '🎁' : c.icon}</div><div class="text-[11px] font-extrabold mt-0.5">${c.goal} Qs</div><div class="text-[10px] font-bold ${done ? 'text-emerald-700' : ready ? 'text-amber-800' : 'text-slate-500'}">${done ? 'Opened!' : ready ? `Tap: +${c.bonus} XP!` : `+${c.bonus} XP`}</div></button>`; }).join('')}</div></section>`;
-  const quests = `<section class="card p-4 mb-4"><div class="flex items-center justify-between mb-2.5"><div class="font-extrabold text-sm">⚡ Today's mini-quests</div><span class="text-[11px] font-semibold text-slate-400">New ones tomorrow</span></div>
-    <div class="space-y-2.5">${QUESTS.map(q => { const cur = q.cur(d), claimed = d.quests[q.id], can = cur >= q.max && !claimed;
-      return `<div class="p-2.5 rounded-2xl flex items-center gap-2.5 ${claimed ? 'bg-emerald-50/70' : can ? 'bg-amber-50 border border-amber-300' : 'bg-slate-50'}"><span class="text-2xl">${q.icon}</span>
+    <div class="grid grid-cols-3 gap-2">${CHESTS.map(c => {
+          const done = d.chests[c.goal], ready = d.count >= c.goal && !done;
+          return `<button data-chest="${c.goal}" class="p-2.5 rounded-2xl border text-center ${done ? 'bg-emerald-50 border-emerald-200' : ready ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-300 pop' : 'bg-slate-50 border-slate-200 opacity-75'}">
+        <div class="text-2xl">${done ? '✅' : ready ? '🎁' : c.icon}</div><div class="text-[11px] font-extrabold mt-0.5">${c.goal} Qs</div><div class="text-[10px] font-bold ${done ? 'text-emerald-700' : ready ? 'text-amber-800' : 'text-slate-500'}">${done ? 'Opened!' : ready ? `Tap: +${c.bonus} XP!` : `+${c.bonus} XP`}</div></button>`;
+        }).join('')}</div></section>`;
+        const quests = `<section class="card p-4 mb-4"><div class="flex items-center justify-between mb-2.5"><div class="font-extrabold text-sm">⚡ Today's mini-quests</div><span class="text-[11px] font-semibold text-slate-400">New ones tomorrow</span></div>
+    <div class="space-y-2.5">${QUESTS.map(q => {
+          const cur = q.cur(d), claimed = d.quests[q.id], can = cur >= q.max && !claimed;
+          return `<div class="p-2.5 rounded-2xl flex items-center gap-2.5 ${claimed ? 'bg-emerald-50/70' : can ? 'bg-amber-50 border border-amber-300' : 'bg-slate-50'}"><span class="text-2xl">${q.icon}</span>
         <div class="flex-1 min-w-0"><div class="text-xs font-bold leading-snug ${claimed ? 'line-through text-slate-400' : ''}">${q.title}</div>
         <div class="flex items-center gap-2 mt-1"><div class="flex-1 h-1.5 bg-white rounded-full overflow-hidden"><div class="h-full ${claimed || can ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${Math.round(100 * cur / q.max)}%"></div></div><span class="text-[11px] font-bold text-slate-500">${cur}/${q.max}</span></div></div>
-        ${claimed ? '<span class="text-xs font-extrabold text-emerald-600 px-2">✓ Done</span>' : can ? `<button data-quest="${q.id}" class="px-3 py-2 rounded-xl bg-emerald-500 text-white text-xs font-extrabold shadow-sm">Claim +${q.reward}</button>` : `<span class="text-xs font-extrabold text-amber-700 bg-amber-100 px-2 py-1 rounded-lg">+${q.reward} XP</span>`}</div>`; }).join('')}</div></section>`;
-  const tiles = `<div class="grid grid-cols-2 gap-3 mb-4">
+        ${claimed ? '<span class="text-xs font-extrabold text-emerald-600 px-2">✓ Done</span>' : can ? `<button data-quest="${q.id}" class="px-3 py-2 rounded-xl bg-emerald-500 text-white text-xs font-extrabold shadow-sm">Claim +${q.reward}</button>` : `<span class="text-xs font-extrabold text-amber-700 bg-amber-100 px-2 py-1 rounded-lg">+${q.reward} XP</span>`}</div>`;
+        }).join('')}</div></section>`;
+        const tiles = `<div class="grid grid-cols-2 gap-3 mb-4">
     <button data-act="mistakes" class="card p-3.5 text-left border-2 ${due ? 'border-rose-200' : 'border-transparent'}"><div class="flex items-center justify-between"><span class="text-2xl">🔧</span>${due ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">${due} ready</span>` : ''}</div><div class="font-extrabold text-sm mt-1.5">Fix My Mistakes</div><div class="text-xs text-slate-500 mt-0.5">${due ? 'Fixing counts for your quest!' : S.mistakes.length ? 'All caught up ✓' : 'Nothing to fix yet'}</div></button>
     <button data-act="mock" class="card p-3.5 text-left border-2 border-transparent"><div class="flex items-center justify-between"><span class="text-2xl">🏰</span>${S.bestMock != null ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Best ${S.bestMock}%</span>` : ''}</div><div class="font-extrabold text-sm mt-1.5">Boss Mock Exam</div><div class="text-xs text-slate-500 mt-0.5">15 or 25 questions</div></button></div>`;
-  const chaptersBtn = `<button data-go="chapters" class="w-full card p-4 mb-4 flex items-center gap-3 text-left"><span class="text-3xl">${sMeta.icon}</span><div class="flex-1"><div class="font-extrabold">${sMeta.name} Chapters</div><div class="text-sm text-slate-500">Term 1 readiness <b>${ready}%</b> · ${t1.filter(id => prog(id).progress >= 100).length}/${t1.length} complete</div></div><span class="text-slate-300 text-xl">›</span></button>`;
-  if (!anySubjectReady()) return `${header()}${subjectTiles()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${dreamGoal()}${subjOn('math') ? helpCard() : ''}</div><div>${chatCard()}</div></div>`;
-  return `${header()}${subjectTiles()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${mission}${adventure}${chests}</div><div>${quests}${tiles}${dreamGoal()}${helpCard()}${chatCard()}${chaptersBtn}</div></div>`;
-}
+        const chaptersBtn = `<button data-go="chapters" class="w-full card p-4 mb-4 flex items-center gap-3 text-left"><span class="text-3xl">${sMeta.icon}</span><div class="flex-1"><div class="font-extrabold">${sMeta.name} Chapters</div><div class="text-sm text-slate-500">Term 1 readiness <b>${ready}%</b> · ${t1.filter(id => prog(id).progress >= 100).length}/${t1.length} complete</div></div><span class="text-slate-300 text-xl">›</span></button>`;
+        if (!anySubjectReady()) return `${header()}${subjectTiles()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${dreamGoal()}${subjOn('math') ? helpCard() : ''}</div><div>${chatCard()}</div></div>`;
+        return `${header()}${subjectTiles()}<div class="md:grid md:grid-cols-2 md:gap-x-5 md:items-start"><div>${mission}${adventure}${chests}</div><div>${quests}${tiles}${dreamGoal()}${helpCard()}${chatCard()}${chaptersBtn}</div></div>`;
+      }
 
-let chTerm = 'now';
-function chaptersView() {
-  if (!anySubjectReady()) return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">📚 Chapters</h1></div>${subjectTiles()}<div class="card p-5 text-center text-slate-500">Ask a parent to switch on a subject or import material for Grade ${kidGrade()} 🙂</div>`;
-  const sMeta = SUBJECTS.find(s => s.id === curSubj()) || SUBJECTS[0], chs = curChapters(), t1 = curTerm1(), unl = unlocked();
-  const open = chs.filter(c => t1.includes(c.id) || unl.includes(c.id)), later = chs.filter(c => !open.includes(c));
-  const list = chTerm === 'now' ? open : later;
-  return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">${sMeta.icon} ${sMeta.name} · Chapters</h1></div>
+      let chTerm = 'now';
+      function chaptersView() {
+        if (!anySubjectReady()) return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">📚 Chapters</h1></div>${subjectTiles()}<div class="card p-5 text-center text-slate-500">Ask a parent to switch on a subject or import material for Grade ${kidGrade()} 🙂</div>`;
+        const sMeta = SUBJECTS.find(s => s.id === curSubj()) || SUBJECTS[0], chs = curChapters(), t1 = curTerm1(), unl = unlocked();
+        const open = chs.filter(c => t1.includes(c.id) || unl.includes(c.id)), later = chs.filter(c => !open.includes(c));
+        const list = chTerm === 'now' ? open : later;
+        return `<div class="pt-4 pb-2"><h1 class="text-2xl font-extrabold">${sMeta.icon} ${sMeta.name} · Chapters</h1></div>
   ${subjectTiles()}
   <div class="grid grid-cols-2 gap-1 p-1 bg-white card mb-4 sticky top-2 z-20 md:max-w-md">${[['now', `✏️ My chapters (${open.length})`], ['later', `🔒 Later (${later.length})`]].map(([k, l]) => `<button data-chterm="${k}" class="py-2.5 rounded-2xl text-sm font-bold ${chTerm === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>
   <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">${list.map(chapterCard).join('') || '<div class="col-span-2 text-center text-slate-400 py-8">Nothing here yet</div>'}</div>`;
-}
+      }
 
-// ---------- bottom tab bar ----------
-const NAV = [['home', '🏠', 'Home'], ['chapters', '📚', 'Chapters'], ['messages', '💌', 'Chat'], ['rewards', '🎁', 'Wishlist'], ['profile', '😊', 'Me']];
-const NAV_VIEWS = ['home', 'chapters', 'messages', 'rewards', 'profile', 'help'];
-function navBar() {
-  const unread = chatReady && DB.me() ? Chat.unread(DB.me().id).length : 0;
-  const items = NAV.filter(([k]) => DB.configured || !['messages', 'rewards'].includes(k));
-  return `<nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 lg:inset-x-auto lg:left-0 lg:top-0 lg:w-28 lg:border-t-0 lg:border-r" style="padding-bottom:env(safe-area-inset-bottom)"><div class="max-w-xl md:max-w-3xl mx-auto grid lg:!flex lg:flex-col lg:gap-1 lg:pt-6 lg:px-2" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
+      // ---------- bottom tab bar ----------
+      const NAV = [['home', '🏠', 'Home'], ['chapters', '📚', 'Chapters'], ['messages', '💌', 'Chat'], ['rewards', '🎁', 'Wishlist'], ['profile', '😊', 'Me']];
+      const NAV_VIEWS = ['home', 'chapters', 'messages', 'rewards', 'profile', 'help'];
+      function navBar() {
+        const unread = chatReady && DB.me() ? Chat.unread(DB.me().id).length : 0;
+        const items = NAV.filter(([k]) => DB.configured || !['messages', 'rewards'].includes(k));
+        return `<nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 lg:inset-x-auto lg:left-0 lg:top-0 lg:w-28 lg:border-t-0 lg:border-r" style="padding-bottom:env(safe-area-inset-bottom)"><div class="max-w-xl md:max-w-3xl mx-auto grid lg:!flex lg:flex-col lg:gap-1 lg:pt-6 lg:px-2" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
     ${items.map(([k, i, l]) => `<button data-go="${k}" class="relative flex flex-col items-center justify-center gap-0.5 py-2 lg:py-3 lg:rounded-2xl ${view.name === k ? 'text-indigo-600 lg:bg-indigo-50' : 'text-slate-500 lg:hover:bg-slate-50'}" style="min-height:62px" aria-label="${l}">
       <span class="text-2xl leading-none ${view.name === k ? 'scale-110' : 'opacity-80'}">${i}</span><span class="text-[11px] font-bold">${l}</span>
       ${k === 'messages' ? `<span id="navChat" class="${unread ? '' : 'hidden'} absolute top-1 left-1/2 ml-2 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold grid place-items-center">${unread}</span>` : ''}
       ${view.name === k ? '<span class="absolute top-0 inset-x-6 h-1 rounded-b-full bg-indigo-600 lg:hidden"></span>' : ''}</button>`).join('')}</div></nav>`;
-}
+      }
 
-// ---------- 📌 dream goal (pinned wish) ----------
-const wishMs = w => RW?.milestones.find(m => m.id === w.milestone_id);
-const pinnedWish = () => { if (!RW) return null; const ok = w => w.status === 'wished' && wishMs(w); return RW.wishes.find(w => w.id === S.pinWish && ok(w)) || RW.wishes.find(ok) || null; };
-const estTier = price => RW?.milestones.slice().sort((a, b) => a.max_egp - b.max_egp).find(m => price <= m.max_egp) || null;
-function dreamGoal() {
-  if (!DB.configured || !RW) return '';
-  const P = points(), w = pinnedWish();
-  if (!w) return `<button data-go="rewards" class="w-full text-left card p-4 mb-4 border-2 border-pink-200 bg-gradient-to-r from-pink-50 to-amber-50"><div class="flex items-center gap-3"><span class="text-3xl">🎁</span><div class="flex-1"><div class="font-extrabold">My Wishlist</div><div class="text-sm text-slate-600">${RW.wishes.some(x => x.status === 'pending') ? 'Waiting for your parent to set a goal ⏳' : 'Add something you dream of!'}</div></div><div class="font-extrabold text-pink-600">💎 ${P.balance}</div></div></button>`;
-  const m = wishMs(w), pct = Math.min(100, Math.round(100 * P.balance / m.points)), gap = Math.max(0, m.points - P.balance);
-  return `<button data-go="rewards" class="w-full text-left card p-4 mb-4 border-2 border-pink-200 bg-gradient-to-r from-pink-50 to-amber-50">
+      // ---------- 📌 dream goal (pinned wish) ----------
+      const wishMs = w => RW?.milestones.find(m => m.id === w.milestone_id);
+      const pinnedWish = () => { if (!RW) return null; const ok = w => w.status === 'wished' && wishMs(w); return RW.wishes.find(w => w.id === S.pinWish && ok(w)) || RW.wishes.find(ok) || null; };
+      const estTier = price => RW?.milestones.slice().sort((a, b) => a.max_egp - b.max_egp).find(m => price <= m.max_egp) || null;
+      function dreamGoal() {
+        if (!DB.configured || !RW) return '';
+        const P = points(), w = pinnedWish();
+        if (!w) return `<button data-go="rewards" class="w-full text-left card p-4 mb-4 border-2 border-pink-200 bg-gradient-to-r from-pink-50 to-amber-50"><div class="flex items-center gap-3"><span class="text-3xl">🎁</span><div class="flex-1"><div class="font-extrabold">My Wishlist</div><div class="text-sm text-slate-600">${RW.wishes.some(x => x.status === 'pending') ? 'Waiting for your parent to set a goal ⏳' : 'Add something you dream of!'}</div></div><div class="font-extrabold text-pink-600">💎 ${P.balance}</div></div></button>`;
+        const m = wishMs(w), pct = Math.min(100, Math.round(100 * P.balance / m.points)), gap = Math.max(0, m.points - P.balance);
+        return `<button data-go="rewards" class="w-full text-left card p-4 mb-4 border-2 border-pink-200 bg-gradient-to-r from-pink-50 to-amber-50">
     <div class="flex items-center justify-between text-xs font-extrabold text-pink-700 uppercase tracking-wide mb-1"><span>📌 My dream goal</span><span>${pct}% saved</span></div>
     <div class="font-extrabold text-base truncate">${esc(w.title)}</div><div class="text-xs text-slate-600">${P.balance} / ${m.points} 💎 · ${esc(m.title)}</div>
     <div class="h-3 bg-white rounded-full overflow-hidden mt-2.5"><div class="h-full bg-gradient-to-r from-pink-500 to-amber-400" style="width:${pct}%"></div></div>
     <div class="text-xs font-bold text-slate-700 mt-1.5">${gap ? `🎯 Only <b>${gap} 💎</b> left: about <b>${Math.ceil(gap / 5)} right answers</b>!` : '🎉 You have enough Star Coins to claim it now!'}</div></button>`;
-}
+      }
 
-const STATUS = { pending: ['Waiting for a goal ⏳', 'bg-amber-100 text-amber-700'], wished: ['Saving up', 'bg-slate-100 text-slate-600'], claimed: ['Waiting for parent ⏳', 'bg-amber-100 text-amber-700'], approved: ['Approved! 🎉', 'bg-emerald-100 text-emerald-700'], delivered: ['Received 🎁', 'bg-indigo-100 text-indigo-700'], rejected: ['Not this time', 'bg-rose-100 text-rose-700'] };
-const inputCls = 'mt-1 w-full border-2 border-slate-200 rounded-xl px-3 text-base font-medium';
-let editWish = null; // id of the wish being edited
-const EDITABLE = ['pending', 'wished'];
-function wishRow(w, can) {
-  if (editWish === w.id) return `<form data-editform="${w.id}" class="mt-3 p-3 rounded-xl bg-indigo-50 flex flex-col gap-2 pop">
+      const STATUS = { pending: ['Waiting for a goal ⏳', 'bg-amber-100 text-amber-700'], wished: ['Saving up', 'bg-slate-100 text-slate-600'], claimed: ['Waiting for parent ⏳', 'bg-amber-100 text-amber-700'], approved: ['Approved! 🎉', 'bg-emerald-100 text-emerald-700'], delivered: ['Received 🎁', 'bg-indigo-100 text-indigo-700'], rejected: ['Not this time', 'bg-rose-100 text-rose-700'] };
+      const inputCls = 'mt-1 w-full border-2 border-slate-200 rounded-xl px-3 text-base font-medium';
+      let editWish = null; // id of the wish being edited
+      const EDITABLE = ['pending', 'wished'];
+      function wishRow(w, can) {
+        if (editWish === w.id) return `<form data-editform="${w.id}" class="mt-3 p-3 rounded-xl bg-indigo-50 flex flex-col gap-2 pop">
     <label class="text-xs font-semibold">Name<input name="title" required maxlength="80" value="${esc(w.title)}" class="${inputCls}" style="min-height:48px"></label>
     <label class="text-xs font-semibold">Link (optional)<input name="url" type="url" inputmode="url" value="${esc(w.url || '')}" class="${inputCls}" style="min-height:48px" placeholder="https://..."></label>
     <label class="text-xs font-semibold">Price in EGP<input name="price" required inputmode="decimal" value="${Number(w.price_egp)}" class="${inputCls}" style="min-height:48px"></label>
     ${w.status === 'wished' ? '<div class="text-xs text-amber-700 font-semibold">⚠️ If you change the price, your parent will need to set the goal again.</div>' : ''}
     <div class="text-sm font-semibold text-rose-600" data-editerr></div>
     <div class="flex gap-2"><button class="btn flex-1 bg-indigo-600 text-white">Save ✓</button><button type="button" data-canceledit="1" class="btn px-4 bg-white border-2 border-slate-200">Cancel</button></div></form>`;
-  return `<div class="flex items-center gap-1 mt-3 p-3 rounded-xl bg-slate-50"><div class="flex-1 min-w-0"><div class="font-bold truncate">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</div><div class="text-xs text-slate-500 mt-1">${Number(w.price_egp)} EGP · <span class="px-2 py-0.5 rounded-full ${STATUS[w.status][1]}">${STATUS[w.status][0]}</span>${w.parent_note ? ' · ' + esc(w.parent_note) : ''}</div></div>
+        return `<div class="flex items-center gap-1 mt-3 p-3 rounded-xl bg-slate-50"><div class="flex-1 min-w-0"><div class="font-bold truncate">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(w.title)} ↗</a>` : esc(w.title)}</div><div class="text-xs text-slate-500 mt-1">${Number(w.price_egp)} EGP · <span class="px-2 py-0.5 rounded-full ${STATUS[w.status][1]}">${STATUS[w.status][0]}</span>${w.parent_note ? ' · ' + esc(w.parent_note) : ''}</div></div>
     ${w.status === 'wished' && can ? `<button data-claim="${w.id}" class="btn px-3 bg-emerald-500 text-white text-sm">Claim 🎁</button>` : ''}
     ${EDITABLE.includes(w.status) ? `<button data-editwish="${w.id}" class="px-3 py-3 text-lg" aria-label="Edit">✏️</button><button data-unwish="${w.id}" class="px-2 py-3 text-slate-400" aria-label="Remove">✕</button>` : ''}</div>`;
-}
-let wishTab = 'saving', wishCat = '🎁';
-const WCATS = [['🎁', 'Gift'], ['🎨', 'Art'], ['🍫', 'Treat'], ['📚', 'Book'], ['🎮', 'Game'], ['🎧', 'Tech'], ['👗', 'Style'], ['🎡', 'Outing']];
-const wishIcon = w => { const m = /^(\p{Extended_Pictographic}️?)\s*/u.exec(w.title || ''); return m ? m[1] : '🎁'; };
-const wishName = w => (w.title || '').replace(/^(\p{Extended_Pictographic}️?)\s*/u, '');
-function wishCard(w, P) {
-  if (editWish === w.id) return `<div class="card p-3">${wishRow(w, false)}</div>`;
-  const m = wishMs(w), pinned = pinnedWish()?.id === w.id, pct = m ? Math.min(100, Math.round(100 * P.balance / m.points)) : 0, can = w.status === 'wished' && m && P.balance >= m.points;
-  const est = !m ? estTier(Number(w.price_egp)) : null;
-  const chip = { pending: '⏳ Waiting for a goal', claimed: '⏳ Claimed: waiting for parent', approved: '🎉 Approved: on its way!', rejected: '😕 Not this time' }[w.status];
-  return `<div class="card p-4 flex flex-col justify-between border-2 ${pinned ? 'border-pink-400 ring-2 ring-pink-100' : can ? 'border-emerald-300' : w.status === 'pending' ? 'border-amber-200' : 'border-transparent'}"><div>
+      }
+      let wishTab = 'saving', wishCat = '🎁';
+      const WCATS = [['🎁', 'Gift'], ['🎨', 'Art'], ['🍫', 'Treat'], ['📚', 'Book'], ['🎮', 'Game'], ['🎧', 'Tech'], ['👗', 'Style'], ['🎡', 'Outing']];
+      const wishIcon = w => { const m = /^(\p{Extended_Pictographic}️?)\s*/u.exec(w.title || ''); return m ? m[1] : '🎁'; };
+      const wishName = w => (w.title || '').replace(/^(\p{Extended_Pictographic}️?)\s*/u, '');
+      function wishCard(w, P) {
+        if (editWish === w.id) return `<div class="card p-3">${wishRow(w, false)}</div>`;
+        const m = wishMs(w), pinned = pinnedWish()?.id === w.id, pct = m ? Math.min(100, Math.round(100 * P.balance / m.points)) : 0, can = w.status === 'wished' && m && P.balance >= m.points;
+        const est = !m ? estTier(Number(w.price_egp)) : null;
+        const chip = { pending: '⏳ Waiting for a goal', claimed: '⏳ Claimed: waiting for parent', approved: '🎉 Approved: on its way!', rejected: '😕 Not this time' }[w.status];
+        return `<div class="card p-4 flex flex-col justify-between border-2 ${pinned ? 'border-pink-400 ring-2 ring-pink-100' : can ? 'border-emerald-300' : w.status === 'pending' ? 'border-amber-200' : 'border-transparent'}"><div>
     <div class="flex items-start justify-between gap-2"><div class="flex items-center gap-2.5 min-w-0"><span class="w-11 h-11 rounded-2xl bg-slate-50 grid place-items-center text-2xl shrink-0">${wishIcon(w)}</span>
       <div class="min-w-0"><div class="font-extrabold text-sm leading-snug">${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">${esc(wishName(w))} ↗</a>` : esc(wishName(w))}</div>
       <div class="text-xs text-slate-500">${Number(w.price_egp)} EGP${m ? ` · <b>${esc(m.title)}</b> (${m.points} 💎)` : ''}</div></div></div>
       ${w.status === 'wished' && m ? `<button data-pin="${w.id}" class="shrink-0 px-2 py-1 rounded-full text-[11px] font-extrabold ${pinned ? 'bg-pink-500 text-white' : 'bg-slate-100 text-slate-500'}">${pinned ? '📌 Pinned' : '📌 Pin'}</button>` : ''}</div>
     ${chip ? `<div class="mt-3 p-2.5 rounded-xl text-xs ${w.status === 'rejected' ? 'bg-rose-50 text-rose-800' : w.status === 'approved' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}"><b>${chip}</b>${w.status === 'pending' && est ? `<br>💡 ${Number(w.price_egp)} EGP usually fits <b>${esc(est.title)}</b> (~${est.points} 💎)` : ''}${w.parent_note ? `<br>${esc(w.parent_note)}` : ''}</div>`
-      : m ? `<div class="h-2.5 bg-slate-100 rounded-full overflow-hidden mt-3"><div class="h-full ${can ? 'bg-emerald-500' : 'bg-gradient-to-r from-pink-400 to-amber-400'}" style="width:${pct}%"></div></div>
+            : m ? `<div class="h-2.5 bg-slate-100 rounded-full overflow-hidden mt-3"><div class="h-full ${can ? 'bg-emerald-500' : 'bg-gradient-to-r from-pink-400 to-amber-400'}" style="width:${pct}%"></div></div>
       <div class="flex justify-between text-xs mt-1.5"><span class="font-bold ${can ? 'text-emerald-600' : 'text-slate-600'}">${can ? '✨ Enough Star Coins!' : `${m.points - P.balance} 💎 more (~${Math.ceil((m.points - P.balance) / 5)} right answers)`}</span><span class="text-slate-400 font-semibold">${pct}%</span></div>` : ''}</div>
     <div class="flex gap-2 mt-3">${can ? `<button data-claim="${w.id}" class="btn flex-1 bg-emerald-500 text-white text-sm">🎁 Claim (${m.points} 💎)</button>` : ''}
       ${EDITABLE.includes(w.status) ? `<button data-editwish="${w.id}" class="btn px-3 bg-slate-100 text-sm" aria-label="Edit">✏️</button><button data-unwish="${w.id}" class="btn px-3 bg-slate-100 text-slate-400 text-sm" aria-label="Remove">✕</button>` : ''}</div></div>`;
-}
-function claimModal(id) {
-  const w = RW?.wishes.find(x => x.id === id), m = w && wishMs(w); if (!m) return;
-  const P = points(), pin = pinnedWish(), pm = pin && wishMs(pin);
-  const before = pm ? Math.min(100, Math.round(100 * P.balance / pm.points)) : 0, after = pm ? Math.min(100, Math.round(100 * Math.max(0, P.balance - m.points) / pm.points)) : 0;
-  const box = document.createElement('div'); box.className = 'fixed inset-0 z-50 bg-slate-900/60 grid place-items-center p-4';
-  box.innerHTML = `<div class="card max-w-sm w-full p-5 pop"><div class="text-4xl text-center">${wishIcon(w)}</div><h3 class="text-lg font-extrabold text-center mt-2">Claim "${esc(wishName(w))}"?</h3>
+      }
+      function claimModal(id) {
+        const w = RW?.wishes.find(x => x.id === id), m = w && wishMs(w); if (!m) return;
+        const P = points(), pin = pinnedWish(), pm = pin && wishMs(pin);
+        const before = pm ? Math.min(100, Math.round(100 * P.balance / pm.points)) : 0, after = pm ? Math.min(100, Math.round(100 * Math.max(0, P.balance - m.points) / pm.points)) : 0;
+        const box = document.createElement('div'); box.className = 'fixed inset-0 z-50 bg-slate-900/60 grid place-items-center p-4';
+        box.innerHTML = `<div class="card max-w-sm w-full p-5 pop"><div class="text-4xl text-center">${wishIcon(w)}</div><h3 class="text-lg font-extrabold text-center mt-2">Claim "${esc(wishName(w))}"?</h3>
     <p class="text-xs text-slate-600 text-center mt-1">Costs <b>💎 ${m.points} Star Coins</b>. Your Level ${myLevel()} stays safe!</p>
     ${pin && pin.id !== w.id ? `<div class="mt-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900"><div class="font-extrabold mb-1">💡 Piggy bank check</div>Your dream goal is <b>${esc(wishName(pin))}</b>. Claiming this moves it from <b>${before}% → ${after}%</b>.</div>` : ''}
     <div class="flex gap-2 mt-5"><button data-go-claim class="btn flex-1 bg-emerald-600 text-white text-sm">Claim gift 🎁</button><button data-x class="btn flex-1 bg-slate-100 text-slate-700 text-sm">Keep saving 💪</button></div></div>`;
-  box.onclick = async e => {
-    if (e.target === box || e.target.closest('[data-x]')) return box.remove();
-    if (e.target.closest('[data-go-claim]')) { box.remove(); const err = await DB.setWishStatus(id, 'claimed'); if (err) toast('Could not claim — try again'); else { toast('🎁 Claimed! Waiting for your parent'); celebrate(true); } loadRewards(); }
-  };
-  document.body.appendChild(box);
-}
-function rewardsView() {
-  const head = `<div class="pt-4 pb-3 flex items-center justify-between"><h1 class="text-2xl font-extrabold">🎁 Wishlist</h1>${syncPill()}</div>`;
-  if (!DB.configured) return head + `<div class="card p-6 text-center text-slate-500">The wishlist needs the cloud connection.</div>`;
-  if (!RW) return head + `<div class="card p-6 text-center text-slate-500">${RWerr ? 'The wishlist is not ready yet — ask your parent to finish setting it up. 🛠️' : 'Loading your wishlist… (needs internet)'}</div>`;
-  const P = points(), L = lvl(P.earned), pin = pinnedWish(), pm = pin && wishMs(pin);
-  const saving = RW.wishes.filter(w => w.status !== 'delivered'), won = RW.wishes.filter(w => w.status === 'delivered');
-  const bank = `<div class="card p-5 mb-4 bg-gradient-to-br from-pink-50 via-white to-amber-50 border border-pink-200"><div class="flex flex-wrap items-center justify-between gap-3">
+        box.onclick = async e => {
+          if (e.target === box || e.target.closest('[data-x]')) return box.remove();
+          if (e.target.closest('[data-go-claim]')) { box.remove(); const err = await DB.setWishStatus(id, 'claimed'); if (err) toast('Could not claim — try again'); else { toast('🎁 Claimed! Waiting for your parent'); celebrate(true); } loadRewards(); }
+        };
+        document.body.appendChild(box);
+      }
+      function rewardsView() {
+        const head = `<div class="pt-4 pb-3 flex items-center justify-between"><h1 class="text-2xl font-extrabold">🎁 Wishlist</h1>${syncPill()}</div>`;
+        if (!DB.configured) return head + `<div class="card p-6 text-center text-slate-500">The wishlist needs the cloud connection.</div>`;
+        if (!RW) return head + `<div class="card p-6 text-center text-slate-500">${RWerr ? 'The wishlist is not ready yet — ask your parent to finish setting it up. 🛠️' : 'Loading your wishlist… (needs internet)'}</div>`;
+        const P = points(), L = lvl(P.earned), pin = pinnedWish(), pm = pin && wishMs(pin);
+        const saving = RW.wishes.filter(w => w.status !== 'delivered'), won = RW.wishes.filter(w => w.status === 'delivered');
+        const bank = `<div class="card p-5 mb-4 bg-gradient-to-br from-pink-50 via-white to-amber-50 border border-pink-200"><div class="flex flex-wrap items-center justify-between gap-3">
       <div><div class="text-xs font-extrabold uppercase tracking-wide text-pink-600">🎁 My treasure bank</div><div class="text-3xl font-extrabold text-pink-600 mt-1">💎 ${P.balance} <span class="text-base text-slate-600 font-bold">Star Coins</span></div>
       <div class="text-xs text-slate-500 mt-1">🛡️ Your <b>Level ${L.cur.lv} (${P.earned} XP)</b> never goes down when you spend coins!</div></div>
       <div class="p-3 rounded-2xl bg-white border border-slate-200 text-xs space-y-1"><div class="font-extrabold text-slate-700">⚡ How to earn:</div><div class="text-slate-600">• Right answer: <b>+5 💎</b></div><div class="text-slate-600">• Chests & quests: <b>+10 to +30 💎</b></div><div class="text-slate-600">• Missions & gifts from your parents</div></div></div>
     ${pm ? `<div class="mt-4 pt-4 border-t border-pink-100"><div class="flex items-center justify-between text-xs font-bold gap-2"><span class="text-pink-700 truncate">📌 ${esc(wishName(pin))} (${Number(pin.price_egp)} EGP)</span><span class="shrink-0">${P.balance} / ${pm.points} 💎</span></div>
       <div class="h-3 bg-slate-100 rounded-full overflow-hidden mt-1.5"><div class="h-full bg-gradient-to-r from-pink-500 to-amber-400" style="width:${Math.min(100, Math.round(100 * P.balance / pm.points))}%"></div></div>
       <div class="flex items-center justify-between mt-2 text-xs"><span class="font-semibold text-slate-600">${pm.points > P.balance ? `🎯 About <b>${Math.ceil((pm.points - P.balance) / 5)} right answers</b> left!` : '🎉 Ready to claim!'}</span><button data-go="home" class="font-extrabold text-indigo-600">Play to earn 💎 →</button></div></div>` : ''}</div>`;
-  const tabs = `<div class="grid grid-cols-3 gap-1 p-1 card mb-4">${[['saving', `🎯 Saving (${saving.length})`], ['won', `🏆 Won (${won.length})`], ['unlocks', '✨ Unlocks']].map(([k, l]) => `<button data-wishtab="${k}" class="py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold ${wishTab === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>`;
-  let body = '';
-  if (wishTab === 'saving') body = `<div class="grid sm:grid-cols-2 gap-3 mb-5">${saving.map(w => wishCard(w, P)).join('') || '<div class="sm:col-span-2 text-center text-slate-400 py-6">No wishes yet: add one below! 💖</div>'}</div>
+        const tabs = `<div class="grid grid-cols-3 gap-1 p-1 card mb-4">${[['saving', `🎯 Saving (${saving.length})`], ['won', `🏆 Won (${won.length})`], ['unlocks', '✨ Unlocks']].map(([k, l]) => `<button data-wishtab="${k}" class="py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold ${wishTab === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>`;
+        let body = '';
+        if (wishTab === 'saving') body = `<div class="grid sm:grid-cols-2 gap-3 mb-5">${saving.map(w => wishCard(w, P)).join('') || '<div class="sm:col-span-2 text-center text-slate-400 py-6">No wishes yet: add one below! 💖</div>'}</div>
     <section class="card p-5"><h2 class="font-extrabold text-lg mb-1">✨ Add a wish</h2><p class="text-xs text-slate-500 mb-3">Pick an icon, then type the price to see which reward it fits.</p>
       <div class="flex gap-1.5 overflow-x-auto pb-2 mb-2">${WCATS.map(([ic, lb]) => `<button type="button" data-wcat="${ic}" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border ${wishCat === ic ? 'border-pink-500 bg-pink-50 text-pink-700' : 'border-slate-200 bg-slate-50 text-slate-600'}">${ic} ${lb}</button>`).join('')}</div>
       <form id="wishForm" class="flex flex-col gap-3">
@@ -470,58 +539,64 @@ function rewardsView() {
       <div id="priceEst" class="text-xs font-semibold text-slate-500">Type a price to preview which reward it fits!</div>
       <div id="wishErr" class="text-sm font-semibold text-rose-600"></div>
       <button class="btn bg-pink-500 text-white text-lg">Add to my wishlist 💖</button></form></section>`;
-  if (wishTab === 'won') body = `<div class="card p-5"><div class="flex items-center gap-2 mb-3"><span class="text-2xl">🏆</span><div><h3 class="font-extrabold">My earned treasures</h3><p class="text-xs text-slate-500">Every gift you earned with your own hard work!</p></div></div>
+        if (wishTab === 'won') body = `<div class="card p-5"><div class="flex items-center gap-2 mb-3"><span class="text-2xl">🏆</span><div><h3 class="font-extrabold">My earned treasures</h3><p class="text-xs text-slate-500">Every gift you earned with your own hard work!</p></div></div>
     <div class="grid sm:grid-cols-2 gap-3">${won.map(w => `<div class="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-indigo-50 border border-emerald-200"><div class="flex items-center gap-2.5"><span class="text-3xl">${wishIcon(w)}</span><div><div class="font-extrabold text-sm">${esc(wishName(w))}</div><div class="text-xs text-emerald-700 font-bold">🎁 Won ${new Date(w.updated_at || w.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}${wishMs(w) ? ' · ' + esc(wishMs(w).title) : ''}</div></div></div>${w.parent_note ? `<div class="mt-2.5 text-xs bg-white/80 rounded-xl p-2.5 text-slate-700 italic">"${esc(w.parent_note)}"${w.updated_by ? ' — ' + esc(w.updated_by) : ''}</div>` : ''}</div>`).join('') || '<div class="sm:col-span-2 text-center text-slate-400 py-6">Your first treasure will appear here 🌟</div>'}</div></div>`;
-  if (wishTab === 'unlocks') body = `<div class="card p-5"><div class="flex items-center justify-between mb-3 gap-2"><div><h3 class="font-extrabold">✨ Free level unlocks</h3><p class="text-xs text-slate-500">They unlock by themselves as your level rises: <b>0 Star Coins</b>!</p></div><span class="text-xs font-extrabold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 shrink-0">Lv. ${L.cur.lv}</span></div>
+        if (wishTab === 'unlocks') body = `<div class="card p-5"><div class="flex items-center justify-between mb-3 gap-2"><div><h3 class="font-extrabold">✨ Free level unlocks</h3><p class="text-xs text-slate-500">They unlock by themselves as your level rises: <b>0 Star Coins</b>!</p></div><span class="text-xs font-extrabold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 shrink-0">Lv. ${L.cur.lv}</span></div>
     <div class="space-y-2.5">${LEVELS.filter(x => x.unlock || x.lv === 3).map(x => { const ok = L.cur.lv >= x.lv; return `<div class="p-3 rounded-2xl border flex items-center gap-3 ${ok ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200 opacity-75'}"><span class="text-2xl">${x.icon}</span><div class="flex-1"><div class="font-extrabold text-sm">${x.unlock || `${x.title} title`}</div><div class="text-xs text-slate-500">Level ${x.lv}: ${x.title}</div></div><span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${ok ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'}">${ok ? '✓ Unlocked' : `🔒 Lv. ${x.lv}`}</span></div>`; }).join('')}</div></div>`;
-  return head + bank + tabs + body;
-}
+        return head + bank + tabs + body;
+      }
 
-function chapterView(id) {
-  const c = chapter(id), P = prog(id), T = D.LESSON_TARGET;
-  return `<div class="py-4"><button data-go="chapters" class="btn px-4 bg-white card">← Back</button></div>
+      function chapterView(id) {
+        const c = chapter(id), P = prog(id), T = D.LESSON_TARGET;
+        return `<div class="py-4"><button data-go="chapters" class="btn px-4 bg-white card">← Back</button></div>
   <div class="card p-5 mb-4"><div class="text-4xl">${c.icon}</div><div class="text-sm font-semibold text-indigo-600 mt-2">Chapter ${c.num}</div><h1 class="text-2xl font-extrabold">${esc(c.title)}</h1>
   <div class="mt-3 h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${P.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${P.progress}%"></div></div>
   <div class="flex justify-between text-sm text-slate-600 mt-1"><span><b>${P.progress}% done</b> · ${P.completeLessons}/${P.available} lessons complete</span><span>${P.accuracy == null ? '' : P.accuracy + '% accuracy'}</span></div>
   <div class="text-xs text-slate-500 mt-1">Each lesson is complete after up to ${T} correct answers on the first try (fewer when a lesson has fewer questions).</div>
   <button data-practice="${id}" class="btn w-full mt-4 bg-indigo-600 text-white text-lg">▶ Practise all lessons</button></div>
   <h2 class="font-extrabold mb-2">Lessons</h2>
-  <div class="flex flex-col md:grid md:grid-cols-2 gap-2 md:gap-3">${c.lessons.map((l, i) => { const L = P.lessons[i], m = L.a ? L.progress : null, ok = D.hasLesson(id, i) || customFor(id).some(q => q.lesson === i);
-    return `<button ${ok ? `data-practice="${id}" data-lesson="${i}"` : 'disabled'} class="card p-4 flex items-center gap-3 text-left ${ok ? '' : 'opacity-50'}" style="min-height:60px">
+  <div class="flex flex-col md:grid md:grid-cols-2 gap-2 md:gap-3">${c.lessons.map((l, i) => {
+          const L = P.lessons[i], m = L.a ? L.progress : null, ok = D.hasLesson(id, i) || customFor(id).some(q => q.lesson === i);
+          return `<button ${ok ? `data-practice="${id}" data-lesson="${i}"` : 'disabled'} class="card p-4 flex items-center gap-3 text-left ${ok ? '' : 'opacity-50'}" style="min-height:60px">
       <span class="w-9 h-9 rounded-full grid place-items-center font-bold ${m == null ? 'bg-slate-100 text-slate-500' : m >= 80 ? 'bg-emerald-100 text-emerald-700' : m >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}">${i + 1}</span>
       ${lessonImage(id, i) ? `<img src="${lessonImage(id, i).f}" alt="" loading="lazy" class="w-12 h-12 object-cover rounded-lg shrink-0 bg-white">` : ''}<span class="flex-1 min-w-0"><span class="block font-semibold">${esc(l)}</span>${L.a ? `<span class="block h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5"><span class="block h-full ${L.progress >= 100 ? 'bg-emerald-500' : 'bg-indigo-400'}" style="width:${L.progress}%"></span></span>` : ''}</span>
-      <span class="text-sm text-right text-slate-500 shrink-0">${!L.a ? (ok ? 'Start' : 'Soon') : L.progress >= 100 ? '<b class="text-emerald-600">✓ Done</b>' : `<b>${L.done}/${L.target}</b>`}${L.a ? `<span class="block text-xs">${L.accuracy}% right</span>` : ''}</span></button>`; }).join('')}</div>`;
-}
+      <span class="text-sm text-right text-slate-500 shrink-0">${!L.a ? (ok ? 'Start' : 'Soon') : L.progress >= 100 ? '<b class="text-emerald-600">✓ Done</b>' : `<b>${L.done}/${L.target}</b>`}${L.a ? `<span class="block text-xs">${L.accuracy}% right</span>` : ''}</span></button>`;
+        }).join('')}</div>`;
+      }
 
-// Lesson pictures (img/images_index.json → app-data-images.js). Best tag match within the chapter; same lesson wins ties.
-const imageFor = q => { const L = (D.IMAGES || []).filter(x => x.ch === q.chapter); if (!L.length) return null;
-  const txt = ' ' + [q.prompt, q.answer, ...(q.options || [])].join(' ').toLowerCase() + ' ';
-  let best = null, bs = 0; L.forEach(x => { const sc = x.t.reduce((a, t) => a + (txt.includes(t) ? (t.includes(' ') ? 2 : 1) : 0), 0) + (x.l === q.lesson ? 1.5 : 0); if (sc > bs) { bs = sc; best = x; } });
-  return best; };
-const lessonImage = (ch, i) => (D.IMAGES || []).find(x => x.ch === ch && x.l === i);
-const picHTML = x => x ? `<figure class="my-2"><img src="${x.f}" alt="${esc(x.cap)}" loading="lazy" class="w-full max-h-80 object-contain rounded-xl bg-white"><figcaption class="text-xs text-slate-500 text-center mt-1">${esc(x.cap)}</figcaption></figure>` : '';
-function quizView() {
-  const q = quiz.list[quiz.i], c = chapter(q.chapter), N = quiz.list.length, mock = quiz.mode === 'mock';
-  const ph = quiz.phase, done = ph === 'right' || ph === 'reveal';
-  let input;
-  if (q.type === 'mcq') {
-    input = `<div class="grid gap-3">${q.options.map(o => { const isAns = D.checkAnswer(o, q), wrongPicked = quiz.wrongPicks.includes(o);
-      const cls = done && isAns ? 'bg-emerald-500 text-white border-emerald-500' : wrongPicked ? 'bg-rose-50 border-rose-300 text-rose-400 line-through' : quiz.picked === o ? 'border-indigo-500 bg-indigo-50' : 'bg-white border-slate-200';
-      return `<button data-opt="${esc(o)}" ${done || wrongPicked ? 'disabled' : ''} class="btn border-2 px-4 text-left text-lg ${cls}">${esc(o)}</button>`; }).join('')}</div>`;
-  } else {
-    const numeric = /^-?[\d.,]+$/.test(String(q.answer)) && !String(q.answer).startsWith('-');
-    input = `<form id="ansForm" class="flex gap-2"><input id="ans" ${done ? 'disabled' : ''} autocomplete="off" inputmode="${numeric ? 'decimal' : 'text'}" class="flex-1 min-w-0 border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-2xl font-bold ${ph === 'retry' ? 'shake border-amber-400' : ''}" style="min-height:60px" placeholder="Your answer"><button ${done ? 'disabled' : ''} class="btn bg-indigo-600 text-white px-6 text-lg disabled:opacity-40">Check</button></form>
+      // Lesson pictures (img/images_index.json → app-data-images.js). Best tag match within the chapter; same lesson wins ties.
+      const imageFor = q => {
+        const L = (D.IMAGES || []).filter(x => x.ch === q.chapter); if (!L.length) return null;
+        const txt = ' ' + [q.prompt, q.answer, ...(q.options || [])].join(' ').toLowerCase() + ' ';
+        let best = null, bs = 0; L.forEach(x => { const sc = x.t.reduce((a, t) => a + (txt.includes(t) ? (t.includes(' ') ? 2 : 1) : 0), 0) + (x.l === q.lesson ? 1.5 : 0); if (sc > bs) { bs = sc; best = x; } });
+        return best;
+      };
+      const lessonImage = (ch, i) => (D.IMAGES || []).find(x => x.ch === ch && x.l === i);
+      const picHTML = x => x ? `<figure class="my-2"><img src="${x.f}" alt="${esc(x.cap)}" loading="lazy" class="w-full max-h-80 object-contain rounded-xl bg-white"><figcaption class="text-xs text-slate-500 text-center mt-1">${esc(x.cap)}</figcaption></figure>` : '';
+      function quizView() {
+        const q = quiz.list[quiz.i], c = chapter(q.chapter), N = quiz.list.length, mock = quiz.mode === 'mock';
+        const ph = quiz.phase, done = ph === 'right' || ph === 'reveal';
+        let input;
+        if (q.type === 'mcq') {
+          input = `<div class="grid gap-3">${q.options.map(o => {
+            const isAns = D.checkAnswer(o, q), wrongPicked = quiz.wrongPicks.includes(o);
+            const cls = done && isAns ? 'bg-emerald-500 text-white border-emerald-500' : wrongPicked ? 'bg-rose-50 border-rose-300 text-rose-400 line-through' : quiz.picked === o ? 'border-indigo-500 bg-indigo-50' : 'bg-white border-slate-200';
+            return `<button data-opt="${esc(o)}" ${done || wrongPicked ? 'disabled' : ''} class="btn border-2 px-4 text-left text-lg ${cls}">${esc(o)}</button>`;
+          }).join('')}</div>`;
+        } else {
+          const numeric = /^-?[\d.,]+$/.test(String(q.answer)) && !String(q.answer).startsWith('-');
+          input = `<form id="ansForm" class="flex gap-2"><input id="ans" ${done ? 'disabled' : ''} autocomplete="off" inputmode="${numeric ? 'decimal' : 'text'}" class="flex-1 min-w-0 border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-2xl font-bold ${ph === 'retry' ? 'shake border-amber-400' : ''}" style="min-height:60px" placeholder="Your answer"><button ${done ? 'disabled' : ''} class="btn bg-indigo-600 text-white px-6 text-lg disabled:opacity-40">Check</button></form>
     ${!numeric && !done ? '<div class="text-xs text-slate-400 mt-2">Tip: use - for negative numbers</div>' : ''}`;
-  }
-  const vis = D.renderVisualSVG(q.visual) || picHTML(imageFor(q)), tgtSec = D.defaultTargetSec(q), tookSec = quiz.lastTimeMs != null ? Math.max(1, Math.round(quiz.lastTimeMs / 1000)) : null;
-  let fb = '';
-  if (ph === 'hint') fb = `<div class="card p-4 mt-4 border-2 border-indigo-100 pop"><div class="font-bold text-indigo-700 mb-2">💡 Visual hint</div>${vis}<p class="mt-3 font-medium">${esc(q.steps[0])}</p></div>`;
-  if (ph === 'retry') fb = `<div class="card p-4 mt-4 border-2 border-amber-300 bg-amber-50 pop"><div class="font-extrabold text-amber-800 text-lg">Not quite — let's see how 💡</div><div class="bg-white rounded-xl p-2 my-3">${vis}</div><p class="font-medium">${esc(q.steps[0])}</p><p class="mt-2 font-bold text-amber-800">You've got one more try! 💪</p></div>`;
-  if (ph === 'right') fb = `<div class="card p-4 mt-4 border-2 border-emerald-300 bg-emerald-50 pop"><div class="flex flex-wrap items-center justify-between gap-2"><div class="font-extrabold text-emerald-700 text-xl">${pick(['Brilliant! 🌟', 'Awesome! 🎉', 'You got it! ✨', 'Super star! ⭐', 'Perfect! 💯'])} <span class="text-base">+${quiz.lastXp} XP</span></div>${tookSec != null ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full ${tookSec <= tgtSec ? 'bg-emerald-200 text-emerald-900' : 'bg-white text-slate-600'}">⏱ ${tookSec}s${tookSec <= tgtSec ? ' · ⚡ Fast!' : ` (goal ${tgtSec}s)`}</span>` : ''}</div>
+        }
+        const vis = D.renderVisualSVG(q.visual) || picHTML(imageFor(q)), tgtSec = D.defaultTargetSec(q), tookSec = quiz.lastTimeMs != null ? Math.max(1, Math.round(quiz.lastTimeMs / 1000)) : null;
+        let fb = '';
+        if (ph === 'hint') fb = `<div class="card p-4 mt-4 border-2 border-indigo-100 pop"><div class="font-bold text-indigo-700 mb-2">💡 Visual hint</div>${vis}<p class="mt-3 font-medium">${esc(q.steps[0])}</p></div>`;
+        if (ph === 'retry') fb = `<div class="card p-4 mt-4 border-2 border-amber-300 bg-amber-50 pop"><div class="font-extrabold text-amber-800 text-lg">Not quite — let's see how 💡</div><div class="bg-white rounded-xl p-2 my-3">${vis}</div><p class="font-medium">${esc(q.steps[0])}</p><p class="mt-2 font-bold text-amber-800">You've got one more try! 💪</p></div>`;
+        if (ph === 'right') fb = `<div class="card p-4 mt-4 border-2 border-emerald-300 bg-emerald-50 pop"><div class="flex flex-wrap items-center justify-between gap-2"><div class="font-extrabold text-emerald-700 text-xl">${pick(['Brilliant! 🌟', 'Awesome! 🎉', 'You got it! ✨', 'Super star! ⭐', 'Perfect! 💯'])} <span class="text-base">+${quiz.lastXp} XP</span></div>${tookSec != null ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full ${tookSec <= tgtSec ? 'bg-emerald-200 text-emerald-900' : 'bg-white text-slate-600'}">⏱ ${tookSec}s${tookSec <= tgtSec ? ' · ⚡ Fast!' : ` (goal ${tgtSec}s)`}</span>` : ''}</div>
       <details class="mt-2"><summary class="font-semibold text-emerald-800 cursor-pointer py-2">Show me how</summary><div class="bg-white rounded-xl p-2 my-2">${vis}</div>${stepsList(q)}</details></div>`;
-  if (ph === 'reveal') fb = `<div class="card p-4 mt-4 border-2 border-rose-200 bg-rose-50 pop"><div class="font-extrabold text-rose-700 text-lg">The answer is ${esc(q.answer)}</div><div class="text-sm text-rose-700">No worries — it's saved in Fix My Mistakes so you can try again later.</div><div class="bg-white rounded-xl p-2 my-3">${vis}</div>${stepsList(q)}</div>`;
-  const kw = q.keyword ? `<div class="mt-3 inline-block text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-full">🔑 Keyword clue: ${esc(q.keyword)}</div>` : '';
-  return `<div class="flex items-center gap-3 py-4"><button data-act="quit" class="btn px-4 bg-white card" aria-label="Quit">✕</button>
+        if (ph === 'reveal') fb = `<div class="card p-4 mt-4 border-2 border-rose-200 bg-rose-50 pop"><div class="font-extrabold text-rose-700 text-lg">The answer is ${esc(q.answer)}</div><div class="text-sm text-rose-700">No worries — it's saved in Fix My Mistakes so you can try again later.</div><div class="bg-white rounded-xl p-2 my-3">${vis}</div>${stepsList(q)}</div>`;
+        const kw = q.keyword ? `<div class="mt-3 inline-block text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-full">🔑 Keyword clue: ${esc(q.keyword)}</div>` : '';
+        return `<div class="flex items-center gap-3 py-4"><button data-act="quit" class="btn px-4 bg-white card" aria-label="Quit">✕</button>
     <div class="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-indigo-500 transition-all" style="width:${(quiz.i + (done ? 1 : 0)) / N * 100}%"></div></div><span class="text-sm font-bold text-slate-500">${quiz.i + 1}/${N}</span></div>
   <div class="card p-5">
     <div class="flex flex-wrap items-center justify-between gap-1.5 mb-3"><span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full">${c.icon} Ch ${c.num} · ${esc(c.lessons[q.lesson] || c.title)}</span><div class="flex items-center gap-1.5"><span class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full" title="Target time">⏱ ${tgtSec}s</span>${q.custom ? '<span class="text-xs font-bold bg-pink-50 text-pink-700 px-2.5 py-1 rounded-full">👪 Parent</span>' : ''}${!mock && ph === 'ask' ? `<button data-act="hint" class="text-sm font-bold text-amber-600 px-2 py-1">💡 Hint</button>` : ''}</div></div>
@@ -530,36 +605,36 @@ function quizView() {
   </div>
   ${fb}
   ${done ? `<button data-act="next" class="btn w-full mt-4 bg-indigo-600 text-white text-lg">${quiz.i + 1 < N ? 'Next question →' : 'See results 🎉'}</button>` : ''}`;
-}
-const stepsList = q => `<ol class="flex flex-col gap-2 mt-2">${q.steps.map((s, i) => `<li class="flex gap-3"><span class="w-7 h-7 shrink-0 rounded-full bg-amber-400 text-white font-bold grid place-items-center text-sm">${i + 1}</span><span class="pt-0.5" dir="auto">${esc(s)}</span></li>`).join('')}</ol>`;
-const pick = a => a[Math.floor(Math.random() * a.length)];
+      }
+      const stepsList = q => `<ol class="flex flex-col gap-2 mt-2">${q.steps.map((s, i) => `<li class="flex gap-3"><span class="w-7 h-7 shrink-0 rounded-full bg-amber-400 text-white font-bold grid place-items-center text-sm">${i + 1}</span><span class="pt-0.5" dir="auto">${esc(s)}</span></li>`).join('')}</ol>`;
+      const pick = a => a[Math.floor(Math.random() * a.length)];
 
-function resultView() {
-  const r = quiz.results, ok = r.filter(x => x.firstTry).length, p = pct(ok, r.length), missed = r.filter(x => !x.firstTry);
-  const solved = r.filter(x => x.xp > 0 && x.timeMs), spd = solved.length ? Math.round(solved.reduce((s, x) => s + D.speedScore(x.timeMs, x.targetMs), 0) / solved.length) : null;
-  const msg = p >= 90 ? 'Outstanding! 🏆' : p >= 75 ? 'Great work! 🌟' : p >= 50 ? 'Good effort — keep going! 💪' : "Every mistake helps you learn! 🌱";
-  return `<div class="py-6 text-center"><div class="text-6xl mb-2">${p >= 75 ? '🏆' : p >= 50 ? '🌟' : '🌱'}</div><h1 class="text-2xl font-extrabold">${msg}</h1>
+      function resultView() {
+        const r = quiz.results, ok = r.filter(x => x.firstTry).length, p = pct(ok, r.length), missed = r.filter(x => !x.firstTry);
+        const solved = r.filter(x => x.xp > 0 && x.timeMs), spd = solved.length ? Math.round(solved.reduce((s, x) => s + D.speedScore(x.timeMs, x.targetMs), 0) / solved.length) : null;
+        const msg = p >= 90 ? 'Outstanding! 🏆' : p >= 75 ? 'Great work! 🌟' : p >= 50 ? 'Good effort — keep going! 💪' : "Every mistake helps you learn! 🌱";
+        return `<div class="py-6 text-center"><div class="text-6xl mb-2">${p >= 75 ? '🏆' : p >= 50 ? '🌟' : '🌱'}</div><h1 class="text-2xl font-extrabold">${msg}</h1>
     <div class="text-5xl font-extrabold text-indigo-600 my-3">${ok}/${r.length}</div><div class="text-slate-500">${p}% correct first time${spd != null ? ` · ⚡ ${spd}% speed score` : ''} · +${r.reduce((s, x) => s + x.xp, 0)} XP</div>
     ${quiz.missionBonus ? `<div class="card mt-4 p-4 border-2 border-amber-300 bg-amber-50 pop"><div class="text-3xl">🎯</div><div class="font-extrabold text-amber-800 text-lg">Mission complete!</div><div class="text-amber-700 font-bold">+${quiz.missionBonus} bonus points 🎉</div></div>` : ''}</div>
   ${missed.length ? `<h2 class="font-extrabold mb-2">Let's review (${missed.length})</h2><div class="flex flex-col gap-3">${missed.map(x => `<details class="card p-4"><summary class="font-semibold cursor-pointer">${esc(x.q.prompt)}<div class="text-sm mt-1"><span class="text-rose-600">You: ${esc(x.user || '—')}</span> · <span class="text-emerald-600 font-bold">Answer: ${esc(x.q.answer)}</span></div></summary><div class="mt-3">${D.renderVisualSVG(x.q.visual)}</div>${stepsList(x.q)}</details>`).join('')}</div>` : ''}
   <button data-go="home" class="btn w-full mt-6 bg-indigo-600 text-white text-lg">Back home</button>`;
-}
+      }
 
-function mockPickView() {
-  return `<div class="py-4"><button data-go="home" class="btn px-4 bg-white card">← Back</button></div>
+      function mockPickView() {
+        return `<div class="py-4"><button data-go="home" class="btn px-4 bg-white card">← Back</button></div>
   <div class="card p-5 text-center"><div class="text-5xl">📝</div><h1 class="text-2xl font-extrabold mt-2">Mock Exam</h1><p class="text-slate-500 mt-1">Questions from all your chapters. No hints — answers are shown at the end. Take your time!</p>
   <button data-mock="15" class="btn w-full mt-5 bg-indigo-600 text-white text-lg">⚡ Quick Mock — 15 questions</button>
   <button data-mock="25" class="btn w-full mt-3 bg-white border-2 border-indigo-600 text-indigo-700 text-lg">📚 Full Revision — 25 questions</button></div>`;
-}
+      }
 
-function profileView() {
-  const badges = [
-    ['🎯', 'First 10', S.total >= 10], ['💯', '100 answers', S.total >= 100], ['🚀', '500 answers', S.total >= 500], ['🔥', '7-day streak', S.dayStreak >= 7],
-    ['⚡', '10 in a row', S.best >= 10], ['🧠', '25 in a row', S.best >= 25], ['⭐', '1000 XP', points().earned >= 1000],
-    ...curChapters().filter(c => curTerm1().includes(c.id)).map(c => [c.icon, 'Ch ' + c.num + ' master', mastered(c.id)]),
-  ];
-  const tabs = [['me', '🏅 My badges'], ['avatar', '✨ Avatar'], ['theme', '🎨 Theme']];
-  return `<div class="pt-4 pb-3 flex items-center gap-3">${Avatar.html(S.av, 56)}<div class="flex-1 min-w-0"><h1 class="text-2xl font-extrabold truncate">${esc(DB.me()?.name || 'there')}</h1><div class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</div></div></div>
+      function profileView() {
+        const badges = [
+          ['🎯', 'First 10', S.total >= 10], ['💯', '100 answers', S.total >= 100], ['🚀', '500 answers', S.total >= 500], ['🔥', '7-day streak', S.dayStreak >= 7],
+          ['⚡', '10 in a row', S.best >= 10], ['🧠', '25 in a row', S.best >= 25], ['⭐', '1000 XP', points().earned >= 1000],
+          ...curChapters().filter(c => curTerm1().includes(c.id)).map(c => [c.icon, 'Ch ' + c.num + ' master', mastered(c.id)]),
+        ];
+        const tabs = [['me', '🏅 My badges'], ['avatar', '✨ Avatar'], ['theme', '🎨 Theme']];
+        return `<div class="pt-4 pb-3 flex items-center gap-3">${Avatar.html(S.av, 56)}<div class="flex-1 min-w-0"><h1 class="text-2xl font-extrabold truncate">${esc(DB.me()?.name || 'there')}</h1><div class="text-sm text-slate-500">⭐ ${points().earned} XP · 🔥 ${S.dayStreak} day${S.dayStreak === 1 ? '' : 's'}</div></div></div>
   <div class="grid grid-cols-3 gap-1 p-1 bg-white card mb-4 sticky top-2 z-20">${tabs.map(([k, l]) => `<button data-ptab="${k}" class="py-2.5 rounded-2xl text-sm font-bold ${pTab === k ? 'bg-indigo-600 text-white' : 'text-slate-500'}">${l}</button>`).join('')}</div>
   ${pTab === 'theme' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">🎨 My theme</h2><p class="text-sm text-slate-500 mb-3">Pick the colours you like best!</p>${Avatar.themePicker(S.theme, myLevel())}</div>` : ''}
   ${pTab === 'avatar' ? `<div class="card p-5 mb-4"><h2 class="font-extrabold text-lg">✨ Make your avatar</h2>${Avatar.builder(S.av)}</div>` : ''}
@@ -567,11 +642,11 @@ function profileView() {
   ${chatReady && Chat.badges(DB.me()?.id).length ? `<div class="card p-5 mb-4 bg-gradient-to-br from-indigo-50 to-pink-50"><h2 class="font-extrabold mb-3">💝 From my family</h2><div class="grid grid-cols-3 gap-3">${Chat.badges(DB.me()?.id).slice().reverse().map(m => `<div class="text-center p-2 rounded-2xl bg-white"><div class="text-4xl">${esc(m.badge?.icon || '🏅')}</div><div class="text-xs font-bold mt-1">${esc(m.badge?.title || '')}</div><div class="text-[11px] text-slate-500">from ${esc(m.sender_name || '')}</div></div>`).join('')}</div></div>` : ''}
   <div class="card p-5"><h2 class="font-extrabold mb-3">Badges</h2><div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">${badges.map(([i, n, ok]) => `<div class="text-center p-2 rounded-2xl ${ok ? 'bg-amber-50' : 'bg-slate-50 opacity-40 grayscale'}"><div class="text-3xl">${i}</div><div class="text-xs font-semibold mt-1">${n}</div></div>`).join('')}</div></div>
   ${DB.me() ? `<div class="text-center mt-6 text-sm text-slate-500">Logged in as <b>${esc(DB.me().name)}</b><br><button data-act="logout" class="btn px-6 mt-2 bg-white border-2 border-slate-200 text-slate-600">Log out</button></div>` : ''}` : ''}`;
-}
-let pTab = 'me';
+      }
+      let pTab = 'me';
 
-function loginView(msg) {
-  return `<div class="min-h-[85vh] flex flex-col justify-center">
+      function loginView(msg) {
+        return `<div class="min-h-[85vh] flex flex-col justify-center">
   <div class="text-center mb-6"><div class="text-6xl">🦄</div><h1 class="text-3xl font-extrabold mt-2">StudyPal</h1><p class="text-slate-500 mt-1">Log in to start practising ✨</p></div>
   <form id="loginForm" method="post" action="#" class="card p-6 flex flex-col gap-4" autocomplete="on">
     <label class="font-semibold">Username<input id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required class="mt-1 w-full border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-lg" style="min-height:56px" placeholder="joury"></label>
@@ -580,250 +655,250 @@ function loginView(msg) {
     <button class="btn bg-indigo-600 text-white text-lg">Log in 🚀</button>
     <p class="text-xs text-center text-slate-400">Tip: when your phone asks "Save password?", tap Save — next time it fills in by itself.</p>
   </form></div>`;
-}
-async function doLogin(form) {
-  const err = $('#loginErr'), btn = form.querySelector('button:not([type])');
-  btn.disabled = true; btn.textContent = 'Logging in…'; err.textContent = '';
-  const r = await DB.signIn($('#lu').value, $('#lp').value);
-  btn.disabled = false; btn.textContent = 'Log in 🚀';
-  if (r.error) return (err.textContent = r.error === 'Wrong username or password' ? 'Oops! Wrong username or password 🙈' : r.error);
-  if (!r.me || !['student', 'parent'].includes(r.me.role)) { await DB.signOut(); return (err.textContent = 'This account has no access yet — ask your parent.'); }
-  // ask the browser to remember the password (Chrome / Android)
-  try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: $('#lu').value.trim(), password: $('#lp').value, name: r.me.name })); } catch {}
-  adoptCloudLook(); view = { name: 'home' }; render(); startCloud();
-}
+      }
+      async function doLogin(form) {
+        const err = $('#loginErr'), btn = form.querySelector('button:not([type])');
+        btn.disabled = true; btn.textContent = 'Logging in…'; err.textContent = '';
+        const r = await DB.signIn($('#lu').value, $('#lp').value);
+        btn.disabled = false; btn.textContent = 'Log in 🚀';
+        if (r.error) return (err.textContent = r.error === 'Wrong username or password' ? 'Oops! Wrong username or password 🙈' : r.error);
+        if (!r.me || !['student', 'parent'].includes(r.me.role)) { await DB.signOut(); return (err.textContent = 'This account has no access yet — ask your parent.'); }
+        // ask the browser to remember the password (Chrome / Android)
+        try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: $('#lu').value.trim(), password: $('#lp').value, name: r.me.name })); } catch { }
+        adoptCloudLook(); view = { name: 'home' }; render(); startCloud();
+      }
 
-function render() {
-  const v = view.name;
-  const narrow = !['home', 'chapters', 'chapter'].includes(v);
-  $('#app').innerHTML = (narrow ? '<div class="max-w-2xl mx-auto">' : '<div>') + (v === 'login' ? loginView() : v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : v === 'chapters' ? chaptersView() : v === 'rewards' ? rewardsView() : v === 'help' ? helpView() : v === 'messages' ? messagesView() : profileView()) + '</div>';
-  if (NAV_VIEWS.includes(v) && v !== 'login') $('#app').insertAdjacentHTML('beforeend', navBar());
-  const inp = $('#ans'); if (inp && !inp.disabled) inp.focus({ preventScroll: true });
-  if (v === 'messages') { const t = $('#thread'); if (t) t.scrollTop = t.scrollHeight; markChatRead(); }
-}
+      function render() {
+        const v = view.name;
+        const narrow = !['home', 'chapters', 'chapter'].includes(v);
+        $('#app').innerHTML = (narrow ? '<div class="max-w-2xl mx-auto">' : '<div>') + (v === 'login' ? loginView() : v === 'home' ? homeView() : v === 'chapter' ? chapterView(view.id) : v === 'quiz' ? quizView() : v === 'result' ? resultView() : v === 'mock' ? mockPickView() : v === 'chapters' ? chaptersView() : v === 'rewards' ? rewardsView() : v === 'help' ? helpView() : v === 'messages' ? messagesView() : profileView()) + '</div>';
+        if (NAV_VIEWS.includes(v) && v !== 'login') $('#app').insertAdjacentHTML('beforeend', navBar());
+        const inp = $('#ans'); if (inp && !inp.disabled) inp.focus({ preventScroll: true });
+        if (v === 'messages') { const t = $('#thread'); if (t) t.scrollTop = t.scrollHeight; markChatRead(); }
+      }
 
-// ---------- answering ----------
-function submit(userAns) {
-  const q = quiz.list[quiz.i], ok = D.checkAnswer(userAns, q);
-  if (quiz.mode === 'mock') {
-    quiz.tries = 1; const xp = record(q, userAns, ok, ok, 'mock');
-    quiz.results.push({ q, user: userAns, firstTry: ok, xp, timeMs: quiz.lastTimeMs, targetMs: quiz.lastTargetMs }); return advance();
-  }
-  quiz.tries++;
-  if (ok) {
-    const first = quiz.tries === 1 && !quiz.hint;
-    quiz.lastXp = record(q, userAns, true, first, quiz.mode); quiz.results.push({ q, user: userAns, firstTry: first, xp: quiz.lastXp, timeMs: quiz.lastTimeMs, targetMs: quiz.lastTargetMs });
-    quiz.phase = 'right'; render(); celebrate(first);
-  } else if (quiz.tries === 1) {
-    if (q.type === 'mcq') quiz.wrongPicks.push(userAns);
-    quiz.phase = 'retry'; render();
-  } else {
-    if (q.type === 'mcq') quiz.wrongPicks.push(userAns);
-    const xp = record(q, userAns, false, false, quiz.mode); quiz.results.push({ q, user: userAns, firstTry: false, xp, timeMs: quiz.lastTimeMs, targetMs: quiz.lastTargetMs });
-    quiz.phase = 'reveal'; render();
-  }
-}
-function advance() {
-  if (quiz.i + 1 >= quiz.list.length) { if (quiz.mode === 'practice') dayState().rounds++; if (quiz.mode === 'mock') { const sc = pct(quiz.results.filter(r => r.firstTry).length, quiz.results.length); S.bestMock = Math.max(S.bestMock ?? 0, sc); } persist(); quiz.missionBonus = checkMission(); if (S.pendingLvUp) { const L = LEVELS.find(x => x.lv === S.pendingLvUp); S.pendingLvUp = null; if (L) setTimeout(() => levelUpModal(L), 900); } view = { name: 'result' }; render(); if (quiz.missionBonus) celebrate(true); scrollTo(0, 0); if (pct(quiz.results.filter(r => r.firstTry).length, quiz.results.length) >= 75) celebrate(true); return; }
-  Object.assign(quiz, { i: quiz.i + 1, tries: 0, hint: false, t0: Date.now(), phase: 'ask', picked: null, wrongPicks: [] });
-  render(); scrollTo(0, 0);
-}
-function celebrate(big) {
-  const n = big ? 18 : 8;
-  for (let i = 0; i < n; i++) { const e = document.createElement('div'); e.className = 'confetti'; e.textContent = pick(['🎉', '⭐', '✨', '💜', '🌟', '🎊']); e.style.left = Math.random() * 100 + 'vw'; e.style.animationDelay = Math.random() * 0.4 + 's'; document.body.appendChild(e); setTimeout(() => e.remove(), 2200); }
-  if (navigator.vibrate) navigator.vibrate(30);
-}
-function toast(msg) { const t = document.createElement('div'); t.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-5 py-3 rounded-2xl shadow-lg z-50 pop text-center'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2800); }
+      // ---------- answering ----------
+      function submit(userAns) {
+        const q = quiz.list[quiz.i], ok = D.checkAnswer(userAns, q);
+        if (quiz.mode === 'mock') {
+          quiz.tries = 1; const xp = record(q, userAns, ok, ok, 'mock');
+          quiz.results.push({ q, user: userAns, firstTry: ok, xp, timeMs: quiz.lastTimeMs, targetMs: quiz.lastTargetMs }); return advance();
+        }
+        quiz.tries++;
+        if (ok) {
+          const first = quiz.tries === 1 && !quiz.hint;
+          quiz.lastXp = record(q, userAns, true, first, quiz.mode); quiz.results.push({ q, user: userAns, firstTry: first, xp: quiz.lastXp, timeMs: quiz.lastTimeMs, targetMs: quiz.lastTargetMs });
+          quiz.phase = 'right'; render(); celebrate(first);
+        } else if (quiz.tries === 1) {
+          if (q.type === 'mcq') quiz.wrongPicks.push(userAns);
+          quiz.phase = 'retry'; render();
+        } else {
+          if (q.type === 'mcq') quiz.wrongPicks.push(userAns);
+          const xp = record(q, userAns, false, false, quiz.mode); quiz.results.push({ q, user: userAns, firstTry: false, xp, timeMs: quiz.lastTimeMs, targetMs: quiz.lastTargetMs });
+          quiz.phase = 'reveal'; render();
+        }
+      }
+      function advance() {
+        if (quiz.i + 1 >= quiz.list.length) { if (quiz.mode === 'practice') dayState().rounds++; if (quiz.mode === 'mock') { const sc = pct(quiz.results.filter(r => r.firstTry).length, quiz.results.length); S.bestMock = Math.max(S.bestMock ?? 0, sc); } persist(); quiz.missionBonus = checkMission(); if (S.pendingLvUp) { const L = LEVELS.find(x => x.lv === S.pendingLvUp); S.pendingLvUp = null; if (L) setTimeout(() => levelUpModal(L), 900); } view = { name: 'result' }; render(); if (quiz.missionBonus) celebrate(true); scrollTo(0, 0); if (pct(quiz.results.filter(r => r.firstTry).length, quiz.results.length) >= 75) celebrate(true); return; }
+        Object.assign(quiz, { i: quiz.i + 1, tries: 0, hint: false, t0: Date.now(), phase: 'ask', picked: null, wrongPicks: [] });
+        render(); scrollTo(0, 0);
+      }
+      function celebrate(big) {
+        const n = big ? 18 : 8;
+        for (let i = 0; i < n; i++) { const e = document.createElement('div'); e.className = 'confetti'; e.textContent = pick(['🎉', '⭐', '✨', '💜', '🌟', '🎊']); e.style.left = Math.random() * 100 + 'vw'; e.style.animationDelay = Math.random() * 0.4 + 's'; document.body.appendChild(e); setTimeout(() => e.remove(), 2200); }
+        if (navigator.vibrate) navigator.vibrate(30);
+      }
+      function toast(msg) { const t = document.createElement('div'); t.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-5 py-3 rounded-2xl shadow-lg z-50 pop text-center'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2800); }
 
-// ---------- events ----------
-document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b || b.disabled) return;
-  const d = b.dataset;
-  if (d.go) { view = { name: d.go }; render(); scrollTo(0, 0); if (d.go === 'rewards') loadRewards(); if (d.go === 'messages' && !chatReady) loadChat(); if (d.go === 'help') loadHelp(); }
-  else if (d.chapter) { view = { name: 'chapter', id: d.chapter }; render(); scrollTo(0, 0); }
-  else if (d.practice) startQuiz('practice', buildPractice(d.practice, d.lesson != null ? +d.lesson : null), chapter(d.practice).title, d.practice);
-  else if (d.mock) startQuiz('mock', buildMock(+d.mock), 'Mock Exam');
-  else if (d.claim) claimModal(+d.claim);
-  else if (d.subj) {
-    const s = SUBJECTS.find(x => x.id === d.subj);
-    if (d.ready === '1') { S.subject = d.subj; persist(); view = { name: 'chapters' }; render(); scrollTo(0, 0); }
-    else toast(subjOn(d.subj) ? `${s.icon} ${s.name} is coming soon! 🚀` : `🔒 Ask a parent to switch on ${s.name} for you`);
-  }
-  else if (d.chest) { const g = +d.chest, c = CHESTS.find(x => x.goal === g), dd = dayState(); if (dd.chests[g]) return; if (dd.count < g) return toast(`Solve ${g - dd.count} more question${g - dd.count === 1 ? '' : 's'} today to open this chest!`); dd.chests[g] = true; persist(); bonusXp(c.bonus, `🎁 ${c.label} chest (${g} questions)`); celebrate(true); toast(`🎁 Chest opened! +${c.bonus} XP & 💎`); render(); }
-  else if (d.quest) { const q = QUESTS.find(x => x.id === d.quest), dd = dayState(); if (!q || dd.quests[q.id] || q.cur(dd) < q.max) return; dd.quests[q.id] = true; persist(); bonusXp(q.reward, `⚡ Quest: ${q.title}`); celebrate(true); toast(`🎉 Quest done! +${q.reward} XP & 💎`); render(); }
-  else if (d.pin) { S.pinWish = +d.pin; persist(); toast('📌 Pinned as your dream goal!'); render(); }
-  else if (d.wishtab) { wishTab = d.wishtab; render(); }
-  else if (d.wcat) { wishCat = d.wcat; document.querySelectorAll('[data-wcat]').forEach(x => { const on = x.dataset.wcat === wishCat; x.classList.toggle('border-pink-500', on); x.classList.toggle('bg-pink-50', on); x.classList.toggle('text-pink-700', on); x.classList.toggle('border-slate-200', !on); x.classList.toggle('bg-slate-50', !on); x.classList.toggle('text-slate-600', !on); }); }
-  else if (d.themelocked) toast(`🔒 Reach Level ${d.themelocked} to unlock this theme!`);
-  else if (d.act === 'peek') { const p = $('#lp'); p.type = p.type === 'password' ? 'text' : 'password'; }
-  else if (d.act === 'logout') { if (confirm('Log out? Your progress is saved.')) DB.signOut().then(() => { view = { name: 'login' }; render(); }); }
-  else if (d.ptab) { pTab = d.ptab; render(); }
-  else if (d.chterm) { chTerm = d.chterm; render(); }
-  else if (d.helpopen) { helpOpen = helpOpen === +d.helpopen ? null : +d.helpopen; render(); }
-  else if (d.sticker) sendMsg(d.sticker);
-  else if (d.editwish) { editWish = +d.editwish; render(); }
-  else if (d.canceledit) { editWish = null; render(); }
-  else if (d.unwish) { if (confirm('Remove this wish?')) DB.removeWish(+d.unwish).then(loadRewards); }
-  else if (d.avC != null || d.avBg != null || d.avA != null || d.avMode != null || d.av2Tab != null || d.av2Key != null || d.av2Random != null || d.av3Cat != null || d.av3Id != null) { S.av = Avatar.onClick(S.av, b); saveLook(); render(); }
-  else if (d.theme) { S.theme = d.theme; Avatar.applyTheme(S.theme); saveLook(); render(); }
-  else if (d.opt != null && quiz) { quiz.picked = d.opt; submit(d.opt); }
-  else if (d.act === 'hint') { quiz.hint = true; quiz.phase = 'hint'; render(); }
-  else if (d.act === 'next') advance();
-  else if (d.act === 'quit') { if (quiz.results.length && quiz.mode !== 'mock') { view = { name: 'result' }; } else view = { name: 'home' }; render(); }
-  else if (d.act === 'mock') { view = { name: 'mock' }; render(); }
-  else if (d.act === 'mistakes') { const due = dueMistakes(); if (!due.length) return toast(S.mistakes.length ? 'All caught up! Come back tomorrow 🌙' : 'No mistakes to fix yet 🎉'); startQuiz('mistakes', shuffle(due).slice(0, 10).map(m => m.q), 'Fix My Mistakes'); }
-});
-// wishlist: live "which reward does this price fit?" preview
-document.addEventListener('input', e => {
-  if (e.target.name !== 'price' || e.target.form?.id !== 'wishForm') return;
-  const el = $('#priceEst'), p = parseFloat(String(e.target.value).replace(/[^\d.]/g, '')); if (!el) return;
-  if (!(p > 0)) { el.textContent = 'Type a price to preview which reward it fits!'; return; }
-  const t = estTier(p);
-  el.innerHTML = t ? `💡 <b>${p} EGP</b> usually fits <b>${esc(t.title)}</b> (~${t.points} 💎). Your parent will confirm.` : `💡 <b>${p} EGP</b> is more than the biggest reward: ask your parent!`;
-});
-document.addEventListener('submit', e => {
-  if (e.target.id === 'helpForm') { e.preventDefault(); return sendHelp(); }
-  if (e.target.id === 'msgForm') { e.preventDefault(); const i = $('#msgIn'), v = i.value.trim(); if (v) { i.value = ''; sendMsg(v); } return; }
-  if (e.target.id === 'loginForm') { e.preventDefault(); return doLogin(e.target); }
-  if (e.target.id === 'wishForm') { e.preventDefault(); return submitWish(e.target); }
-  if (e.target.dataset.editform) { e.preventDefault(); return saveWishEdit(e.target); }
-  if (e.target.id !== 'ansForm') return; e.preventDefault();
-  const v = $('#ans').value.trim(); if (!v) return;
-  if (quiz.phase === 'hint') quiz.phase = 'ask';
-  submit(v);
-});
+      // ---------- events ----------
+      document.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b || b.disabled) return;
+        const d = b.dataset;
+        if (d.go) { view = { name: d.go }; render(); scrollTo(0, 0); if (d.go === 'rewards') loadRewards(); if (d.go === 'messages' && !chatReady) loadChat(); if (d.go === 'help') loadHelp(); }
+        else if (d.chapter) { view = { name: 'chapter', id: d.chapter }; render(); scrollTo(0, 0); }
+        else if (d.practice) startQuiz('practice', buildPractice(d.practice, d.lesson != null ? +d.lesson : null), chapter(d.practice).title, d.practice);
+        else if (d.mock) startQuiz('mock', buildMock(+d.mock), 'Mock Exam');
+        else if (d.claim) claimModal(+d.claim);
+        else if (d.subj) {
+          const s = SUBJECTS.find(x => x.id === d.subj);
+          if (d.ready === '1') { S.subject = d.subj; persist(); view = { name: 'chapters' }; render(); scrollTo(0, 0); }
+          else toast(subjOn(d.subj) ? `${s.icon} ${s.name} is coming soon! 🚀` : `🔒 Ask a parent to switch on ${s.name} for you`);
+        }
+        else if (d.chest) { const g = +d.chest, c = CHESTS.find(x => x.goal === g), dd = dayState(); if (dd.chests[g]) return; if (dd.count < g) return toast(`Solve ${g - dd.count} more question${g - dd.count === 1 ? '' : 's'} today to open this chest!`); dd.chests[g] = true; persist(); bonusXp(c.bonus, `🎁 ${c.label} chest (${g} questions)`); celebrate(true); toast(`🎁 Chest opened! +${c.bonus} XP & 💎`); render(); }
+        else if (d.quest) { const q = QUESTS.find(x => x.id === d.quest), dd = dayState(); if (!q || dd.quests[q.id] || q.cur(dd) < q.max) return; dd.quests[q.id] = true; persist(); bonusXp(q.reward, `⚡ Quest: ${q.title}`); celebrate(true); toast(`🎉 Quest done! +${q.reward} XP & 💎`); render(); }
+        else if (d.pin) { S.pinWish = +d.pin; persist(); toast('📌 Pinned as your dream goal!'); render(); }
+        else if (d.wishtab) { wishTab = d.wishtab; render(); }
+        else if (d.wcat) { wishCat = d.wcat; document.querySelectorAll('[data-wcat]').forEach(x => { const on = x.dataset.wcat === wishCat; x.classList.toggle('border-pink-500', on); x.classList.toggle('bg-pink-50', on); x.classList.toggle('text-pink-700', on); x.classList.toggle('border-slate-200', !on); x.classList.toggle('bg-slate-50', !on); x.classList.toggle('text-slate-600', !on); }); }
+        else if (d.themelocked) toast(`🔒 Reach Level ${d.themelocked} to unlock this theme!`);
+        else if (d.act === 'peek') { const p = $('#lp'); p.type = p.type === 'password' ? 'text' : 'password'; }
+        else if (d.act === 'logout') { if (confirm('Log out? Your progress is saved.')) DB.signOut().then(() => { view = { name: 'login' }; render(); }); }
+        else if (d.ptab) { pTab = d.ptab; render(); }
+        else if (d.chterm) { chTerm = d.chterm; render(); }
+        else if (d.helpopen) { helpOpen = helpOpen === +d.helpopen ? null : +d.helpopen; render(); }
+        else if (d.sticker) sendMsg(d.sticker);
+        else if (d.editwish) { editWish = +d.editwish; render(); }
+        else if (d.canceledit) { editWish = null; render(); }
+        else if (d.unwish) { if (confirm('Remove this wish?')) DB.removeWish(+d.unwish).then(loadRewards); }
+        else if (d.avC != null || d.avBg != null || d.avA != null || d.avMode != null || d.av2Tab != null || d.av2Key != null || d.av2Random != null || d.av3Cat != null || d.av3Id != null) { S.av = Avatar.onClick(S.av, b); saveLook(); render(); }
+        else if (d.theme) { S.theme = d.theme; Avatar.applyTheme(S.theme); saveLook(); render(); }
+        else if (d.opt != null && quiz) { quiz.picked = d.opt; submit(d.opt); }
+        else if (d.act === 'hint') { quiz.hint = true; quiz.phase = 'hint'; render(); }
+        else if (d.act === 'next') advance();
+        else if (d.act === 'quit') { if (quiz.results.length && quiz.mode !== 'mock') { view = { name: 'result' }; } else view = { name: 'home' }; render(); }
+        else if (d.act === 'mock') { view = { name: 'mock' }; render(); }
+        else if (d.act === 'mistakes') { const due = dueMistakes(); if (!due.length) return toast(S.mistakes.length ? 'All caught up! Come back tomorrow 🌙' : 'No mistakes to fix yet 🎉'); startQuiz('mistakes', shuffle(due).slice(0, 10).map(m => m.q), 'Fix My Mistakes'); }
+      });
+      // wishlist: live "which reward does this price fit?" preview
+      document.addEventListener('input', e => {
+        if (e.target.name !== 'price' || e.target.form?.id !== 'wishForm') return;
+        const el = $('#priceEst'), p = parseFloat(String(e.target.value).replace(/[^\d.]/g, '')); if (!el) return;
+        if (!(p > 0)) { el.textContent = 'Type a price to preview which reward it fits!'; return; }
+        const t = estTier(p);
+        el.innerHTML = t ? `💡 <b>${p} EGP</b> usually fits <b>${esc(t.title)}</b> (~${t.points} 💎). Your parent will confirm.` : `💡 <b>${p} EGP</b> is more than the biggest reward: ask your parent!`;
+      });
+      document.addEventListener('submit', e => {
+        if (e.target.id === 'helpForm') { e.preventDefault(); return sendHelp(); }
+        if (e.target.id === 'msgForm') { e.preventDefault(); const i = $('#msgIn'), v = i.value.trim(); if (v) { i.value = ''; sendMsg(v); } return; }
+        if (e.target.id === 'loginForm') { e.preventDefault(); return doLogin(e.target); }
+        if (e.target.id === 'wishForm') { e.preventDefault(); return submitWish(e.target); }
+        if (e.target.dataset.editform) { e.preventDefault(); return saveWishEdit(e.target); }
+        if (e.target.id !== 'ansForm') return; e.preventDefault();
+        const v = $('#ans').value.trim(); if (!v) return;
+        if (quiz.phase === 'hint') quiz.phase = 'ask';
+        submit(v);
+      });
 
-async function saveWishEdit(form) {
-  const id = +form.dataset.editform, w = RW.wishes.find(x => x.id === id), f = new FormData(form), err = form.querySelector('[data-editerr]');
-  const price = parseFloat(String(f.get('price')).replace(/[^\d.]/g, '')), url = String(f.get('url') || '').trim(), title = String(f.get('title')).trim();
-  if (!title) return (err.textContent = 'Write what you want 🙂');
-  if (!(price > 0)) return (err.textContent = 'Write the price in EGP');
-  if (url && !/^https?:\/\//i.test(url)) return (err.textContent = 'The link must start with https://');
-  const priceChanged = price !== Number(w.price_egp);
-  if (priceChanged && w.status === 'wished' && !confirm('Changing the price sends this wish back to your parent to set the goal again. OK?')) return;
-  const e = await DB.updateWish(id, { title, url: url || null, price_egp: price });
-  if (e) return (err.textContent = 'Could not save — check your internet');
-  editWish = null; toast(priceChanged && w.status === 'wished' ? 'Saved! Waiting for your parent to set the goal ⏳' : 'Saved ✓'); await loadRewards();
-}
-async function submitWish(form) {
-  const f = new FormData(form), err = $('#wishErr');
-  const price = parseFloat(String(f.get('price')).replace(/[^\d.]/g, '')), url = String(f.get('url') || '').trim(), title = String(f.get('title')).trim();
-  if (!title) return (err.textContent = 'Write what you want 🙂');
-  if (!(price > 0)) return (err.textContent = 'Write the price in EGP');
-  if (url && !/^https?:\/\//i.test(url)) return (err.textContent = 'The link must start with https://');
-  err.textContent = '';
-  const e = await DB.addWish({ title: `${wishCat} ${title}`.slice(0, 80), url: url || null, price_egp: price });
-  if (e) return (err.textContent = 'Could not save — check your internet');
-  form.reset(); toast('Added! Your parent will set the goal 💖'); await loadRewards();
-}
+      async function saveWishEdit(form) {
+        const id = +form.dataset.editform, w = RW.wishes.find(x => x.id === id), f = new FormData(form), err = form.querySelector('[data-editerr]');
+        const price = parseFloat(String(f.get('price')).replace(/[^\d.]/g, '')), url = String(f.get('url') || '').trim(), title = String(f.get('title')).trim();
+        if (!title) return (err.textContent = 'Write what you want 🙂');
+        if (!(price > 0)) return (err.textContent = 'Write the price in EGP');
+        if (url && !/^https?:\/\//i.test(url)) return (err.textContent = 'The link must start with https://');
+        const priceChanged = price !== Number(w.price_egp);
+        if (priceChanged && w.status === 'wished' && !confirm('Changing the price sends this wish back to your parent to set the goal again. OK?')) return;
+        const e = await DB.updateWish(id, { title, url: url || null, price_egp: price });
+        if (e) return (err.textContent = 'Could not save — check your internet');
+        editWish = null; toast(priceChanged && w.status === 'wished' ? 'Saved! Waiting for your parent to set the goal ⏳' : 'Saved ✓'); await loadRewards();
+      }
+      async function submitWish(form) {
+        const f = new FormData(form), err = $('#wishErr');
+        const price = parseFloat(String(f.get('price')).replace(/[^\d.]/g, '')), url = String(f.get('url') || '').trim(), title = String(f.get('title')).trim();
+        if (!title) return (err.textContent = 'Write what you want 🙂');
+        if (!(price > 0)) return (err.textContent = 'Write the price in EGP');
+        if (url && !/^https?:\/\//i.test(url)) return (err.textContent = 'The link must start with https://');
+        err.textContent = '';
+        const e = await DB.addWish({ title: `${wishCat} ${title}`.slice(0, 80), url: url || null, price_egp: price });
+        if (e) return (err.textContent = 'Could not save — check your internet');
+        form.reset(); toast('Added! Your parent will set the goal 💖'); await loadRewards();
+      }
 
-// ---------- family chat ----------
-let chatReady = false, chatSub = null;
-async function loadChat() {
-  if (!DB.configured || !DB.me()) return;
-  try { await Chat.load(); chatReady = true; if (!chatSub) chatSub = Chat.subscribe(onChat); announceGifts(); } catch (e) { console.warn('chat', e); }
-  refreshChatUI();
-}
-function announceGifts() {
-  const me = DB.me()?.id, seen = new Set(S.announced || []);
-  const fresh = Chat.unread(me).filter(m => (m.kind === 'gift' || m.kind === 'badge') && m.to_student === me && !seen.has(m.id));
-  if (!fresh.length) return;
-  S.announced = [...seen, ...fresh.map(m => m.id)].slice(-200); persist();
-  const g = fresh.filter(m => m.kind === 'gift').reduce((n, m) => n + m.gift_points, 0), b = fresh.filter(m => m.kind === 'badge').length;
-  toast([g ? `🎁 You got ${g} gift points!` : '', b ? `🏅 ${b} new badge${b > 1 ? 's' : ''}!` : ''].filter(Boolean).join('  ') + ' Open Messages 💌'); celebrate(true);
-}
-function onChat(type, m) {
-  const me = DB.me()?.id;
-  if (type === 'INSERT' && m.sender_id !== me && (m.kind === 'text' || m.to_student === me)) {
-    if (view.name === 'messages') markChatRead();
-    else toast(m.kind === 'deduct' ? `➖ ${m.sender_name} took away ${-m.gift_points} points: ${m.body || ''}` : m.kind === 'gift' ? `🎁 ${m.sender_name} sent you ${m.gift_points} points!` : m.kind === 'badge' ? `🏅 ${m.sender_name} gave you a badge: ${m.badge?.title || ''}` : `💌 ${m.sender_name}: ${String(m.body).slice(0, 40)}`);
-    if (m.kind === 'gift' || m.kind === 'badge') { S.announced = [...(S.announced || []), m.id].slice(-200); persist(); celebrate(true); }
-    if (m.kind !== 'text') loadRewards();
-  }
-  refreshChatUI();
-}
-function refreshChatUI() {
-  if (view.name === 'messages') { const t = $('#thread'); if (t) { const atBottom = t.scrollHeight - t.scrollTop - t.clientHeight < 80; t.innerHTML = chatReady ? Chat.thread(DB.me().id) : ''; if (atBottom) t.scrollTop = t.scrollHeight; } }
-  else if (view.name === 'home') { const el = $('#chatCard'); if (el) el.outerHTML = chatCard(); }
-  const nb = $('#navChat'); if (nb && chatReady) { const n = Chat.unread(DB.me()?.id).length; nb.textContent = n; nb.classList.toggle('hidden', !n); }
-}
-function markChatRead() { if (!chatReady) return; const ids = Chat.unread(DB.me()?.id).map(m => m.id); if (ids.length) Chat.markRead(ids); }
-async function sendMsg(body) {
-  const e = await Chat.send({ kind: 'text', body });
-  if (e) return toast(/messages|schema cache/i.test(e.message || '') ? 'Chat is not ready yet — ask your parent to finish setting it up 🛠️' : 'Could not send — check your internet');
-  if (!chatSub) { await Chat.load(); refreshChatUI(); }
-}
-// ---------- 📸 Ask for help: the child photographs a problem; AI solves it; a parent approves before the answer is shown ----------
-let help = { list: [], sol: {}, urls: {}, ready: false, busy: '' }, helpOpen = null, helpSub = null;
-async function loadHelp() {
-  if (!DB.configured || !DB.me() || DB.me().role !== 'student') return;
-  try {
-    const c = DB.client;
-    const [im, so] = await Promise.all([c.from('problem_images').select('*').order('created_at', { ascending: false }).limit(60), c.from('problem_solutions').select('*')]);
-    if (im.error) throw im.error;
-    help.list = (im.data || []).filter(x => x.source === 'student'); help.sol = Object.fromEntries((so.data || []).map(x => [x.photo_id, x]));
-    const need = help.list.map(x => x.path).filter(pth => !help.urls[pth]);
-    if (need.length) { const { data } = await c.storage.from('problems').createSignedUrls(need, 6 * 3600); (data || []).forEach(u => { if (u.signedUrl) help.urls[u.path] = u.signedUrl; }); }
-    help.ready = true; help.err = '';
-  } catch (e) { help.err = e.message || 'error'; }
-  if (view.name === 'help') render(); else if (view.name === 'home') { const el = $('#helpCard'); if (el) el.outerHTML = helpCard(); }
-}
-function subscribeHelp() {
-  if (helpSub || !DB.client || DB.me()?.role !== 'student') return;
-  helpSub = DB.client.channel('help-' + Math.random().toString(36).slice(2))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'problem_images' }, p => {
-      const before = help.list.find(x => x.id === p.new?.id)?.help_status;
-      if (p.new && before === 'waiting' && p.new.help_status === 'answered') { toast('✅ Your answer is ready! Open 📸 Ask for help'); celebrate(false); }
-      if (p.new && before === 'waiting' && p.new.help_status === 'declined') toast('💬 Your parent will help you with that problem');
-      loadHelp();
-    })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'problem_solutions' }, () => loadHelp())
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'kid_control' }, () => pullCloud())
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, async p => { if (p.new?.user_id === DB.me()?.id) { await DB.whoami(); render(); } })
-    .subscribe();
-}
-const helpCounts = () => ({ sent: help.list.length, waiting: help.list.filter(x => x.help_status === 'waiting').length, answered: help.list.filter(x => x.help_status === 'answered').length });
-function helpCard() {
-  if (!DB.configured || DB.me()?.role !== 'student') return '';
-  const n = helpCounts();
-  return `<button id="helpCard" data-go="help" class="w-full text-left card p-4 mb-4 flex items-center gap-3"><span class="text-3xl">📸</span><div class="flex-1"><div class="font-extrabold">Ask for help</div>
+      // ---------- family chat ----------
+      let chatReady = false, chatSub = null;
+      async function loadChat() {
+        if (!DB.configured || !DB.me()) return;
+        try { await Chat.load(); chatReady = true; if (!chatSub) chatSub = Chat.subscribe(onChat); announceGifts(); } catch (e) { console.warn('chat', e); }
+        refreshChatUI();
+      }
+      function announceGifts() {
+        const me = DB.me()?.id, seen = new Set(S.announced || []);
+        const fresh = Chat.unread(me).filter(m => (m.kind === 'gift' || m.kind === 'badge') && m.to_student === me && !seen.has(m.id));
+        if (!fresh.length) return;
+        S.announced = [...seen, ...fresh.map(m => m.id)].slice(-200); persist();
+        const g = fresh.filter(m => m.kind === 'gift').reduce((n, m) => n + m.gift_points, 0), b = fresh.filter(m => m.kind === 'badge').length;
+        toast([g ? `🎁 You got ${g} gift points!` : '', b ? `🏅 ${b} new badge${b > 1 ? 's' : ''}!` : ''].filter(Boolean).join('  ') + ' Open Messages 💌'); celebrate(true);
+      }
+      function onChat(type, m) {
+        const me = DB.me()?.id;
+        if (type === 'INSERT' && m.sender_id !== me && (m.kind === 'text' || m.to_student === me)) {
+          if (view.name === 'messages') markChatRead();
+          else toast(m.kind === 'deduct' ? `➖ ${m.sender_name} took away ${-m.gift_points} points: ${m.body || ''}` : m.kind === 'gift' ? `🎁 ${m.sender_name} sent you ${m.gift_points} points!` : m.kind === 'badge' ? `🏅 ${m.sender_name} gave you a badge: ${m.badge?.title || ''}` : `💌 ${m.sender_name}: ${String(m.body).slice(0, 40)}`);
+          if (m.kind === 'gift' || m.kind === 'badge') { S.announced = [...(S.announced || []), m.id].slice(-200); persist(); celebrate(true); }
+          if (m.kind !== 'text') loadRewards();
+        }
+        refreshChatUI();
+      }
+      function refreshChatUI() {
+        if (view.name === 'messages') { const t = $('#thread'); if (t) { const atBottom = t.scrollHeight - t.scrollTop - t.clientHeight < 80; t.innerHTML = chatReady ? Chat.thread(DB.me().id) : ''; if (atBottom) t.scrollTop = t.scrollHeight; } }
+        else if (view.name === 'home') { const el = $('#chatCard'); if (el) el.outerHTML = chatCard(); }
+        const nb = $('#navChat'); if (nb && chatReady) { const n = Chat.unread(DB.me()?.id).length; nb.textContent = n; nb.classList.toggle('hidden', !n); }
+      }
+      function markChatRead() { if (!chatReady) return; const ids = Chat.unread(DB.me()?.id).map(m => m.id); if (ids.length) Chat.markRead(ids); }
+      async function sendMsg(body) {
+        const e = await Chat.send({ kind: 'text', body });
+        if (e) return toast(/messages|schema cache/i.test(e.message || '') ? 'Chat is not ready yet — ask your parent to finish setting it up 🛠️' : 'Could not send — check your internet');
+        if (!chatSub) { await Chat.load(); refreshChatUI(); }
+      }
+      // ---------- 📸 Ask for help: the child photographs a problem; AI solves it; a parent approves before the answer is shown ----------
+      let help = { list: [], sol: {}, urls: {}, ready: false, busy: '' }, helpOpen = null, helpSub = null;
+      async function loadHelp() {
+        if (!DB.configured || !DB.me() || DB.me().role !== 'student') return;
+        try {
+          const c = DB.client;
+          const [im, so] = await Promise.all([c.from('problem_images').select('*').order('created_at', { ascending: false }).limit(60), c.from('problem_solutions').select('*')]);
+          if (im.error) throw im.error;
+          help.list = (im.data || []).filter(x => x.source === 'student'); help.sol = Object.fromEntries((so.data || []).map(x => [x.photo_id, x]));
+          const need = help.list.map(x => x.path).filter(pth => !help.urls[pth]);
+          if (need.length) { const { data } = await c.storage.from('problems').createSignedUrls(need, 6 * 3600); (data || []).forEach(u => { if (u.signedUrl) help.urls[u.path] = u.signedUrl; }); }
+          help.ready = true; help.err = '';
+        } catch (e) { help.err = e.message || 'error'; }
+        if (view.name === 'help') render(); else if (view.name === 'home') { const el = $('#helpCard'); if (el) el.outerHTML = helpCard(); }
+      }
+      function subscribeHelp() {
+        if (helpSub || !DB.client || DB.me()?.role !== 'student') return;
+        helpSub = DB.client.channel('help-' + Math.random().toString(36).slice(2))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'problem_images' }, p => {
+            const before = help.list.find(x => x.id === p.new?.id)?.help_status;
+            if (p.new && before === 'waiting' && p.new.help_status === 'answered') { toast('✅ Your answer is ready! Open 📸 Ask for help'); celebrate(false); }
+            if (p.new && before === 'waiting' && p.new.help_status === 'declined') toast('💬 Your parent will help you with that problem');
+            loadHelp();
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'problem_solutions' }, () => loadHelp())
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'kid_control' }, () => pullCloud())
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, async p => { if (p.new?.user_id === DB.me()?.id) { await DB.whoami(); render(); } })
+          .subscribe();
+      }
+      const helpCounts = () => ({ sent: help.list.length, waiting: help.list.filter(x => x.help_status === 'waiting').length, answered: help.list.filter(x => x.help_status === 'answered').length });
+      function helpCard() {
+        if (!DB.configured || DB.me()?.role !== 'student') return '';
+        const n = helpCounts();
+        return `<button id="helpCard" data-go="help" class="w-full text-left card p-4 mb-4 flex items-center gap-3"><span class="text-3xl">📸</span><div class="flex-1"><div class="font-extrabold">Ask for help</div>
     <div class="text-sm text-slate-500">${n.sent ? `${n.sent} sent · ${n.waiting ? `⏳ ${n.waiting} waiting · ` : ''}✅ ${n.answered} answered` : 'Stuck? Snap a photo of the problem'}</div></div><span class="text-slate-300 text-xl">›</span></button>`;
-}
-async function shrinkPhoto(file) {
-  const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = URL.createObjectURL(file); });
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
-  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(img.src);
-  return new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.82));
-}
-async function sendHelp() {
-  const file = $('#helpFile').files[0]; if (!file) return toast('Take or choose a photo first 📸');
-  help.busy = 'Sending your photo…'; render();
-  try {
-    const c = DB.client, blob = await shrinkPhoto(file), path = `${DB.me().family}/student/${DB.me().id}/${new Date().toISOString().slice(0, 10)}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-    const up = await c.storage.from('problems').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
-    const ins = await c.from('problem_images').insert({ path, note: ($('#helpNote')?.value || '').trim() || null }).select('id').single(); if (ins.error) throw ins.error;
-    Chat.send({ kind: 'text', body: '📸 I sent you a problem to check. Can you help me?' }).catch(() => {});
-    help.busy = '🤖 Reading your problem…'; await loadHelp();
-    const helpChs = curChapters().length ? curChapters() : D.CHAPTERS;
-    const { error } = await c.functions.invoke('photo-questions', { body: { mode: 'solve', photo_id: ins.data.id, chapters: helpChs.map(ch => ({ id: ch.id, title: ch.title, lessons: ch.lessons })) } });
-    help.busy = ''; toast(error ? 'Sent! Your parent will check it 💌' : 'Sent! ⏳ Waiting for your parent to check the answer'); await loadHelp();
-  } catch (e) { help.busy = ''; render(); toast(/schema|relation|column/i.test(e.message || '') ? 'Ask for help is not ready yet: ask your parent to finish the setup 🛠️' : 'Could not send: check your internet'); }
-}
-function helpView() {
-  const n = helpCounts(), stars = d => d ? '⭐'.repeat(d) : '';
-  const item = x => {
-    const c = x.chapter ? chapter(x.chapter) : null, sol = help.sol[x.id], open = helpOpen === x.id;
-    const st = x.help_status === 'answered' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✅ Answer ready</span>'
-      : x.help_status === 'declined' ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">💬 Parent will explain</span>'
-      : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${x.ai_status === 'processing' ? '🤖 Reading…' : '⏳ Waiting for your parents'}</span>`;
-    return `<div class="card p-3 mb-3"><button data-helpopen="${x.id}" class="w-full flex gap-3 text-left">
+      }
+      async function shrinkPhoto(file) {
+        const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = URL.createObjectURL(file); });
+        const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(img.src);
+        return new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.82));
+      }
+      async function sendHelp() {
+        const file = $('#helpFile').files[0]; if (!file) return toast('Take or choose a photo first 📸');
+        help.busy = 'Sending your photo…'; render();
+        try {
+          const c = DB.client, blob = await shrinkPhoto(file), path = `${DB.me().family}/student/${DB.me().id}/${new Date().toISOString().slice(0, 10)}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+          const up = await c.storage.from('problems').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
+          const ins = await c.from('problem_images').insert({ path, note: ($('#helpNote')?.value || '').trim() || null }).select('id').single(); if (ins.error) throw ins.error;
+          Chat.send({ kind: 'text', body: '📸 I sent you a problem to check. Can you help me?' }).catch(() => { });
+          help.busy = '🤖 Reading your problem…'; await loadHelp();
+          const helpChs = curChapters().length ? curChapters() : D.CHAPTERS;
+          const { error } = await c.functions.invoke('photo-questions', { body: { mode: 'solve', photo_id: ins.data.id, chapters: helpChs.map(ch => ({ id: ch.id, title: ch.title, lessons: ch.lessons })) } });
+          help.busy = ''; toast(error ? 'Sent! Your parent will check it 💌' : 'Sent! ⏳ Waiting for your parent to check the answer'); await loadHelp();
+        } catch (e) { help.busy = ''; render(); toast(/schema|relation|column/i.test(e.message || '') ? 'Ask for help is not ready yet: ask your parent to finish the setup 🛠️' : 'Could not send: check your internet'); }
+      }
+      function helpView() {
+        const n = helpCounts(), stars = d => d ? '⭐'.repeat(d) : '';
+        const item = x => {
+          const c = x.chapter ? chapter(x.chapter) : null, sol = help.sol[x.id], open = helpOpen === x.id;
+          const st = x.help_status === 'answered' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✅ Answer ready</span>'
+            : x.help_status === 'declined' ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">💬 Parent will explain</span>'
+              : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${x.ai_status === 'processing' ? '🤖 Reading…' : '⏳ Waiting for your parents'}</span>`;
+          return `<div class="card p-3 mb-3"><button data-helpopen="${x.id}" class="w-full flex gap-3 text-left">
       <div class="w-20 h-20 rounded-xl overflow-hidden bg-slate-100 shrink-0">${help.urls[x.path] ? `<img src="${help.urls[x.path]}" alt="" class="w-full h-full object-cover">` : ''}</div>
       <div class="flex-1 min-w-0"><div class="text-xs font-semibold text-indigo-600">${c ? `${c.icon} Ch ${c.num} · ${esc(c.lessons[x.lesson] || c.title)}` : 'Sorting it out…'} ${stars(x.difficulty)}</div>
       <div class="text-sm font-semibold line-clamp-2 mt-0.5">${esc(x.problem_text || 'Your photo')}</div><div class="text-xs mt-1.5">${st}</div></div></button>
       ${open && x.help_status === 'answered' && sol ? `<div class="mt-3 border-t pt-3 pop"><div class="font-extrabold text-emerald-700 text-lg">Answer: ${esc(sol.answer)}</div>${sol.visual ? `<div class="bg-slate-50 rounded-xl p-2 my-2">${D.renderVisualSVG(sol.visual)}</div>` : ''}${stepsList({ steps: sol.steps || [] })}</div>` : ''}
       ${open && x.help_status === 'declined' ? `<div class="mt-3 border-t pt-3 text-sm text-amber-800">💬 ${esc(x.help_note || 'Your parent will go through this one with you.')}</div>` : ''}</div>`;
-  };
-  return `<div class="pt-4 pb-3"><h1 class="text-2xl font-extrabold">📸 Ask for help</h1><p class="text-sm text-slate-500">Snap a problem you're stuck on. A parent checks the answer, then you can see how to solve it.</p></div>
+        };
+        return `<div class="pt-4 pb-3"><h1 class="text-2xl font-extrabold">📸 Ask for help</h1><p class="text-sm text-slate-500">Snap a problem you're stuck on. A parent checks the answer, then you can see how to solve it.</p></div>
   <div class="grid grid-cols-3 gap-2 mb-4 text-center">${[['📨', n.sent, 'sent'], ['⏳', n.waiting, 'waiting'], ['✅', n.answered, 'answered']].map(([i, v, l]) => `<div class="card p-3"><div class="text-xl">${i}</div><div class="text-xl font-extrabold">${v}</div><div class="text-xs text-slate-500">${l}</div></div>`).join('')}</div>
   <form id="helpForm" class="card p-4 mb-5 flex flex-col gap-3">
     <label class="flex flex-col items-center justify-center gap-1 border-2 border-dashed border-indigo-200 rounded-2xl p-6 text-center cursor-pointer"><span class="text-5xl">📸</span><span class="font-bold text-indigo-700">Take a photo of the problem</span><span id="helpPick" class="text-xs text-slate-500">Only the problem, please: no faces</span><input id="helpFile" type="file" accept="image/*" class="hidden" onchange="document.getElementById('helpPick').textContent = this.files.length ? 'Photo ready ✓' : 'Only the problem, please: no faces'"></label>
@@ -831,36 +906,37 @@ function helpView() {
     <button class="btn bg-indigo-600 text-white text-lg" ${help.busy ? 'disabled' : ''}>${help.busy ? esc(help.busy) : 'Send to my parents 💌'}</button></form>
   <h2 class="font-extrabold mb-2">My problems</h2>
   ${help.err ? `<div class="card p-4 text-sm text-slate-500">Ask for help is not ready yet: ask your parent to finish the setup 🛠️</div>` : !help.ready ? '<div class="text-center text-slate-400 py-6">Loading…</div>' : help.list.length ? help.list.map(item).join('') : '<div class="text-center text-slate-400 py-6">No problems sent yet</div>'}`;
-}
+      }
 
-function chatCard() {
-  if (!DB.configured || !DB.me()) return '';
-  const n = chatReady ? Chat.unread(DB.me().id).length : 0;
-  return `<button id="chatCard" data-go="messages" class="w-full text-left card p-4 mb-4 flex items-center gap-3 ${n ? 'border-2 border-indigo-300' : ''}"><span class="text-3xl">💌</span><div class="flex-1"><div class="font-extrabold">Messages</div><div class="text-sm text-slate-500">${n ? `${n} new from your family!` : 'Chat with your family'}</div></div>${n ? `<span class="min-w-[28px] h-7 px-2 rounded-full bg-rose-500 text-white font-bold grid place-items-center">${n}</span>` : '<span class="text-slate-300 text-xl">›</span>'}</button>`;
-}
-function messagesView() {
-  return `<div class="flex flex-col lg:!h-[calc(100dvh-24px)]" style="height:calc(100dvh - 78px - env(safe-area-inset-bottom))">
+      function chatCard() {
+        if (!DB.configured || !DB.me()) return '';
+        const n = chatReady ? Chat.unread(DB.me().id).length : 0;
+        return `<button id="chatCard" data-go="messages" class="w-full text-left card p-4 mb-4 flex items-center gap-3 ${n ? 'border-2 border-indigo-300' : ''}"><span class="text-3xl">💌</span><div class="flex-1"><div class="font-extrabold">Messages</div><div class="text-sm text-slate-500">${n ? `${n} new from your family!` : 'Chat with your family'}</div></div>${n ? `<span class="min-w-[28px] h-7 px-2 rounded-full bg-rose-500 text-white font-bold grid place-items-center">${n}</span>` : '<span class="text-slate-300 text-xl">›</span>'}</button>`;
+      }
+      function messagesView() {
+        return `<div class="flex flex-col lg:!h-[calc(100dvh-24px)]" style="height:calc(100dvh - 78px - env(safe-area-inset-bottom))">
   <div class="py-3 flex items-center gap-3"><h1 class="font-extrabold text-2xl flex-1">💌 Family chat</h1>${syncPill()}</div>
   <div id="thread" class="flex-1 overflow-y-auto px-1 pb-2">${chatReady ? Chat.thread(DB.me().id) : '<div class="text-center text-slate-400 py-10">Loading messages…</div>'}</div>
   <div class="flex gap-1.5 overflow-x-auto py-2">${Chat.STICKERS.map(s => `<button data-sticker="${s}" class="text-2xl w-12 h-12 rounded-2xl bg-white card shrink-0">${s}</button>`).join('')}</div>
   <form id="msgForm" class="flex gap-2 pb-2"><input id="msgIn" maxlength="500" autocomplete="off" class="flex-1 min-w-0 border-2 border-slate-200 focus:border-indigo-500 outline-none rounded-2xl px-4 text-lg" style="min-height:52px" placeholder="Write a message…"><button class="btn bg-indigo-600 text-white px-5">Send</button></form></div>`;
-}
+      }
 
-let cloudStarted = false;
-function startCloud() {
-  pullCloud(); loadChat(); loadHelp(); subscribeHelp();
-  if (cloudStarted) return; cloudStarted = true;
-  setInterval(pullCloud, 5 * 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && DB.me()) pullCloud(); });
-}
-Avatar.onReady(() => { if (view.name !== 'quiz') render(); });
-(async () => {
-  if (!DB.configured) { render(); setSync('local'); return; }
-  const me = await DB.whoami();
-  if (!me || !['student', 'parent'].includes(me.role)) { if (me) await DB.signOut(); view = { name: 'login' }; render(); return; }
-  adoptCloudLook(); render(); startCloud();
-})();
-})();
-</script>
+      let cloudStarted = false;
+      function startCloud() {
+        pullCloud(); loadChat(); loadHelp(); subscribeHelp();
+        if (cloudStarted) return; cloudStarted = true;
+        setInterval(pullCloud, 5 * 60000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && DB.me()) pullCloud(); });
+      }
+      Avatar.onReady(() => { if (view.name !== 'quiz') render(); });
+      (async () => {
+        if (!DB.configured) { render(); setSync('local'); return; }
+        const me = await DB.whoami();
+        if (!me || !['student', 'parent'].includes(me.role)) { if (me) await DB.signOut(); view = { name: 'login' }; render(); return; }
+        adoptCloudLook(); render(); startCloud();
+      })();
+    })();
+  </script>
 </body>
+
 </html>

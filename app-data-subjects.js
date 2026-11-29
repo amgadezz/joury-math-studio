@@ -7,8 +7,51 @@
   'use strict';
   const D = window.MathStudioData;
   if (!D) return;
-  const { ri, pick, shuffle, fmt, opts, near, gcd, pv, C } = D._h;
-  const GEN = D.GEN;
+  const { ri, pick, shuffle, fmt, opts, near, gcd, pv, svg, txt, C } = D._h;
+  const GEN = D.GEN, R = D.R;
+
+  // ==================== 0. SCIENCE PARAMETERIZED SVG TEMPLATES ====================
+  R.circuit = (v) => {
+    const W = 460, H = 220, par = v.mode === 'parallel', open = !!v.open;
+    let b = `<rect x="60" y="45" width="340" height="130" rx="16" fill="none" stroke="${C.ink}" stroke-width="3"/>`;
+    if (par) b += `<line x1="60" y1="110" x2="400" y2="110" stroke="${C.ink}" stroke-width="3"/>`;
+    // cell on left
+    b += `<rect x="44" y="92" width="32" height="36" fill="#fff"/><line x1="50" y1="102" x2="70" y2="102" stroke="${C.pri}" stroke-width="4"/><line x1="55" y1="116" x2="65" y2="116" stroke="${C.ink}" stroke-width="2"/>` + txt(28, 114, 'Cell', { size: 12, w: 700, fill: C.pri });
+    // switch on top
+    b += `<rect x="195" y="34" width="70" height="22" fill="#fff"/><circle cx="205" cy="45" r="4" fill="${C.ink}"/><circle cx="255" cy="45" r="4" fill="${C.ink}"/>`;
+    b += open ? `<line x1="205" y1="45" x2="248" y2="26" stroke="${C.rose}" stroke-width="3"/>` : `<line x1="205" y1="45" x2="255" y2="45" stroke="${C.ok}" stroke-width="3"/>`;
+    b += txt(230, 20, open ? 'Switch (Open)' : 'Switch (Closed)', { size: 12, w: 700, fill: open ? C.rose : C.ok });
+    // bulb(s)
+    const bulb = (x, y, lab) => `<circle cx="${x}" cy="${y}" r="18" fill="${open ? '#F1F5F9' : '#FEF08A'}" stroke="${C.amb}" stroke-width="3"/>` + txt(x, y + 5, '💡', { size: 16 }) + (lab ? txt(x, y + 32, lab, { size: 11, w: 600 }) : '');
+    b += par ? bulb(230, 110, 'Bulb 1') + bulb(230, 175, 'Bulb 2') : bulb(230, 175, v.label || 'Bulb');
+    return svg(W, H, b);
+  };
+  R.forces = (v) => {
+    const W = 480, H = 180;
+    let b = `<rect x="180" y="65" width="120" height="60" rx="10" fill="${C.soft}" stroke="${C.pri}" stroke-width="3"/>` + txt(240, 100, v.obj || 'Object', { w: 700, fill: C.pri });
+    if (v.right) b += `<line x1="305" y1="95" x2="405" y2="95" stroke="${C.ok}" stroke-width="4"/><polygon points="405,95 393,88 393,102" fill="${C.ok}"/>` + txt(355, 82, v.right, { size: 13, w: 700, fill: C.ok });
+    if (v.left) b += `<line x1="175" y1="95" x2="75" y2="95" stroke="${C.rose}" stroke-width="4"/><polygon points="75,95 87,88 87,102" fill="${C.rose}"/>` + txt(125, 82, v.left, { size: 13, w: 700, fill: C.rose });
+    if (v.up) b += `<line x1="240" y1="60" x2="240" y2="18" stroke="${C.pri}" stroke-width="4"/><polygon points="240,18 233,30 247,30" fill="${C.pri}"/>` + txt(310, 32, v.up, { size: 12, w: 700, fill: C.pri });
+    if (v.down) b += `<line x1="240" y1="130" x2="240" y2="168" stroke="${C.amb}" stroke-width="4"/><polygon points="240,168 233,156 247,156" fill="${C.amb}"/>` + txt(310, 158, v.down, { size: 12, w: 700, fill: C.amb });
+    return svg(W, H, b);
+  };
+  R.ray = (v) => {
+    const W = 440, H = 220, deg = v.deg || 35;
+    let b = `<rect x="60" y="175" width="320" height="12" fill="#94A3B8"/><line x1="220" y1="35" x2="220" y2="175" stroke="${C.mute}" stroke-width="2" stroke-dasharray="6 4"/>` + txt(220, 24, 'Normal', { size: 12, fill: C.mute });
+    b += `<line x1="110" y1="65" x2="220" y2="175" stroke="${C.pri}" stroke-width="3"/>` + txt(145, 115, `i = ${deg}°`, { size: 13, w: 700, fill: C.pri });
+    b += `<line x1="220" y1="175" x2="330" y2="65" stroke="${C.rose}" stroke-width="3"/>` + txt(295, 115, v.hideR ? 'r = ?' : `r = ${deg}°`, { size: 13, w: 700, fill: C.rose });
+    return svg(W, H, b);
+  };
+  R.foodchain = (v) => {
+    const items = v.items || ['Grass', 'Rabbit', 'Fox'], W = 520, H = 130, bw = 110, gap = 35, x0 = (W - (items.length * bw + (items.length - 1) * gap)) / 2;
+    let b = '';
+    items.forEach((it, i) => {
+      const x = x0 + i * (bw + gap);
+      b += `<rect x="${x}" y="35" width="${bw}" height="55" rx="12" fill="${i === 0 ? '#DCFCE7' : C.soft}" stroke="${i === 0 ? C.ok : C.pri}" stroke-width="2"/>` + txt(x + bw / 2, 68, it, { size: 14, w: 700 });
+      if (i < items.length - 1) b += `<line x1="${x + bw + 4}" y1="62" x2="${x + bw + gap - 4}" y2="62" stroke="${C.ink}" stroke-width="3"/><polygon points="${x + bw + gap - 4},62 ${x + bw + gap - 12},56 ${x + bw + gap - 12},68" fill="${C.ink}"/>`;
+    });
+    return svg(W, H, b);
+  };
 
   // Subject prefixes matching StudyPal_AI_Material_Guide.md Prompt C
   const SUBJECT_PREFIX = { math: 'm', arabic: 'ar', social: 'so', science: 'sci', english: 'en', german: 'de' };

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" style="background:#FFFFFF;font-family:'Segoe UI',Arial,sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16A34A"/>
+    </marker>
+  </defs>
+  <rect width="800" height="520" fill="#FFFFFF"/>
+  <text x="400" y="44" text-anchor="middle" font-size="24" font-weight="800" fill="#0F172A">Alimentary Canal: Mouth to Rectum</text>
+  <line x1="80" y1="62" x2="720" y2="62" stroke="#E2E8F0" stroke-width="2"/>
+  <rect x="45" y="215" width="105" height="90" rx="16" fill="#FEF3C7" stroke="#D97706" stroke-width="3"/><text x="97.5" y="266.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">1. Mouth</text><line x1="154" y1="260" x2="174" y2="260" stroke="#334155" stroke-width="3" marker-end="url(#arr)"/><rect x="178" y="215" width="115" height="90" rx="16" fill="#DBEAFE" stroke="#2563EB" stroke-width="3"/><text x="235.5" y="266.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">2. Oesophagus</text><line x1="297" y1="260" x2="317" y2="260" stroke="#334155" stroke-width="3" marker-end="url(#arr)"/><rect x="321" y="215" width="110" height="90" rx="16" fill="#FEE2E2" stroke="#DC2626" stroke-width="3"/><text x="376.0" y="266.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">3. Stomach</text><line x1="435" y1="260" x2="455" y2="260" stroke="#334155" stroke-width="3" marker-end="url(#arr)"/><rect x="459" y="215" width="115" height="90" rx="16" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/><text x="516.5" y="266.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">4. Small Int.</text><line x1="578" y1="260" x2="598" y2="260" stroke="#334155" stroke-width="3" marker-end="url(#arr)"/><rect x="602" y="215" width="115" height="90" rx="16" fill="#FCE7F3" stroke="#DB2777" stroke-width="3"/><text x="659.5" y="256.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">5. Large Int.</text><text x="659.5" y="278.0" text-anchor="middle" font-size="14" font-weight="600" fill="#475569">-> 6. Rectum</text>
+</svg>

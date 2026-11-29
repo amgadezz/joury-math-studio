@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" style="background:#FFFFFF;font-family:'Segoe UI',Arial,sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16A34A"/>
+    </marker>
+  </defs>
+  <rect width="800" height="520" fill="#FFFFFF"/>
+  <text x="400" y="44" text-anchor="middle" font-size="24" font-weight="800" fill="#0F172A">Accessory Organs: Liver, Pancreas &amp; Gallbladder</text>
+  <line x1="80" y1="62" x2="720" y2="62" stroke="#E2E8F0" stroke-width="2"/>
+  <rect x="70" y="130" width="210" height="110" rx="16" fill="#FEE2E2" stroke="#DC2626" stroke-width="3"/><text x="175.0" y="181.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">Liver</text><text x="175.0" y="203.0" text-anchor="middle" font-size="14" font-weight="600" fill="#475569">Makes Bile</text><rect x="70" y="270" width="210" height="110" rx="16" fill="#DCFCE7" stroke="#16A34A" stroke-width="3"/><text x="175.0" y="321.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">Gallbladder</text><text x="175.0" y="343.0" text-anchor="middle" font-size="14" font-weight="600" fill="#475569">Stores Bile</text><rect x="520" y="200" width="210" height="110" rx="16" fill="#FEF3C7" stroke="#D97706" stroke-width="3"/><text x="625.0" y="251.0" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">Pancreas</text><text x="625.0" y="273.0" text-anchor="middle" font-size="14" font-weight="600" fill="#475569">Makes Enzymes</text><rect x="295" y="360" width="210" height="95" rx="16" fill="#DBEAFE" stroke="#2563EB" stroke-width="3"/><text x="400.0" y="403.5" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">Small Intestine</text><text x="400.0" y="425.5" text-anchor="middle" font-size="14" font-weight="600" fill="#475569">Digests Food</text><line x1="280" y1="325" x2="340" y2="360" stroke="#334155" stroke-width="3" marker-end="url(#arr)"/><line x1="520" y1="310" x2="460" y2="360" stroke="#334155" stroke-width="3" marker-end="url(#arr)"/>
+</svg>
